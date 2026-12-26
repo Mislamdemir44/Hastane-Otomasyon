@@ -1,5 +1,7 @@
 # Hastane Otomasyon Sistemi Veritabanı Şeması
 
+> Bu belge projenin başlangıç tasarımıdır; güncel durum için ana [README](../../README.md) dosyasına bakın.
+
 ## Veritabanı Tasarımı
 
 Hastane Otomasyon Sistemi için PostgreSQL veritabanı kullanılacaktır. Veritabanı şeması, Entity Framework Core Code-First yaklaşımı ile oluşturulacaktır. Aşağıda, sistemin ana tablolarını ve aralarındaki ilişkileri detaylandıran veritabanı şeması bulunmaktadır.

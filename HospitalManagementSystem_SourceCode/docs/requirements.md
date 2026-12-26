@@ -1,5 +1,7 @@
 # Hastane Otomasyon Sistemi Gereksinimleri
 
+> Bu belge projenin başlangıç tasarımıdır; güncel durum için ana [README](../../README.md) dosyasına bakın.
+
 ## Genel Gereksinimler
 - ASP.NET Core MVC mimarisi kullanılacak
 - Entity Framework Core ORM kullanılacak

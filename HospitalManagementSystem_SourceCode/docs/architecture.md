@@ -1,5 +1,7 @@
 # Hastane Otomasyon Sistemi Mimari Tasarımı
 
+> Bu belge projenin başlangıç tasarımıdır; güncel durum için ana [README](../../README.md) dosyasına bakın.
+
 ## Genel Mimari Yapı
 
 Hastane Otomasyon Sistemi, N-Tier (Çok Katmanlı) mimari yapısında, SOLID prensiplerine uygun ve ASP.NET Core MVC framework'ü kullanılarak geliştirilecektir. Sistem, aşağıdaki ana katmanlardan oluşacaktır:

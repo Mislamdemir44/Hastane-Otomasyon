@@ -1,5 +1,7 @@
 # SOLID ve MVC Uyumluluk Analizi
 
+> Bu belge projenin başlangıç tasarımıdır; güncel durum için ana [README](../../README.md) dosyasına bakın.
+
 ## SOLID Prensipleri Uyumluluk Değerlendirmesi
 
 ### 1. Single Responsibility Principle (Tek Sorumluluk Prensibi)

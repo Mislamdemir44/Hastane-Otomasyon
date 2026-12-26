@@ -39,4 +39,4 @@ button.link { background:none; border:0; padding:4px 0; color:var(--accent); fon
 .state { display:inline-block; padding:1px 9px; border-radius:4px; font-size:13px; background:#e6edf0; white-space:nowrap; }
 .state.good { background:#dff0e6; color:#1c5c38; } .state.bad { background:#f7e6e4; color:#86261f; } .state.wait { background:#fbf0d5; color:#6f4e05; }
 .notice { margin:0 0 16px; padding:10px 14px; border-radius:6px; background:#dff0e6; } .notice.error { background:#f7e6e4; color:#86261f; }
-@media (max-width:600px) { main { padding:16px; } header { padding:0 16px; } nav a { padding:8px 8px; } dl { grid-template-columns:1fr; gap:0; } dd { margin-bottom:8px; } }
+@media (max-width:600px) { main { padding:16px; } header { padding:0 16px; } nav { order:3; flex:1 0 100%; } .account { margin-left:auto; } nav a { padding:6px 12px 6px 0; } dl { grid-template-columns:1fr; gap:0; } dd { margin-bottom:8px; } }
