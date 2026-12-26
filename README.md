@@ -1,8 +1,10 @@
 # Hastane Otomasyon Sistemi
 
-Bu proje, ASP.NET Core, Entity Framework Core ve PostgreSQL kullanılarak geliştirilmiş kapsamlı bir hastane otomasyon sistemidir. SOLID prensiplerine ve MVC mimarisine uygun olarak tasarlanmış olup, hastane yönetimi için gerekli tüm temel modülleri içermektedir.
+Bu proje, ASP.NET Core, Entity Framework Core ve PostgreSQL kullanılarak geliştirilmiş katmanlı mimaride bir hastane otomasyon sistemi taslağıdır.
 
-## Özellikler
+> **Durum: geliştirme aşamasında, henüz derlenemez.** Proje (`.csproj`) dosyaları ile fatura, laboratuvar, tıbbi kayıt ve reçete servislerinin sınıfları eksiktir. Hasta, doktor, randevu ve kullanıcı servisleri yazılmıştır.
+
+## Hedeflenen özellikler
 
 - **Hasta Yönetimi**: Hasta kayıtları, hasta arama, hasta detayları
 - **Doktor Yönetimi**: Doktor kayıtları, doktor programları, izin yönetimi
@@ -26,7 +28,7 @@ Bu proje, ASP.NET Core, Entity Framework Core ve PostgreSQL kullanılarak geliş
 - PostgreSQL 12.0 veya üzeri
 - Modern bir web tarayıcısı (Chrome, Firefox, Edge vb.)
 
-## Kurulum
+## Kurulum (proje dosyaları eklendikten sonra)
 
 1. **Veritabanı Kurulumu**
    ```sql
@@ -92,9 +94,9 @@ Web katmanı, ASP.NET Core MVC kullanarak kullanıcı arayüzünü sağlar. Cont
 
 Detaylı kullanım bilgileri için `docs/user_guide.md` dosyasına bakınız.
 
-## SOLID ve MVC Uyumluluğu
+## Tasarım notları
 
-Sistem, SOLID prensiplerine ve MVC mimarisine uygun olarak tasarlanmıştır. Detaylı analiz için `docs/solid_mvc_analysis.md` dosyasına bakınız.
+SOLID ve MVC üzerine tasarım notları için `docs/solid_mvc_analysis.md` dosyasına bakınız.
 
 ## Katkıda Bulunma
 
@@ -104,9 +106,6 @@ Sistem, SOLID prensiplerine ve MVC mimarisine uygun olarak tasarlanmıştır. De
 4. Branch'inize push edin (`git push origin feature/amazing-feature`)
 5. Pull Request oluşturun
 
-## Lisans
-
-Bu proje MIT lisansı altında lisanslanmıştır. Detaylar için `LICENSE` dosyasına bakınız.
 
 ## İletişim
 
