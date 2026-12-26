@@ -1,0 +1,24 @@
+@model List<Appointment>
+@if (Model.Count == 0)
+{
+    <p class="soft">Randevu yok.</p>
+}
+else
+{
+    <table>
+        <thead><tr><th>Saat</th><th>Hasta</th><th>Doktor</th><th>Tür</th><th>Durum</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var a in Model)
+        {
+            <tr>
+                <td>@Tr.Time(a.StartTime)</td>
+                <td><a asp-controller="Patient" asp-action="Details" asp-route-id="@a.PatientId">@Tr.Name(a.Patient)</a></td>
+                <td>@Tr.Name(a.Doctor)<div class="soft">@a.Department.Name</div></td>
+                <td>@Tr.Text(a.Type)</td>
+                <td><partial name="_State" model="a.Status" /></td>
+                <td><a asp-controller="Appointment" asp-action="Details" asp-route-id="@a.Id">Aç</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}

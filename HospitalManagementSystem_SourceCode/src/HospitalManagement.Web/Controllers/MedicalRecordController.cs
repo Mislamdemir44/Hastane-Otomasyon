@@ -1,250 +1,117 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using HospitalManagement.Business.Interfaces;
+using HospitalManagement.DataAccess.Interfaces;
 using HospitalManagement.Domain.Entities;
-using HospitalManagement.Web.ViewModels;
+using HospitalManagement.Web.Infrastructure;
+using HospitalManagement.Web.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace HospitalManagement.Web.Controllers
 {
-    public class MedicalRecordController : Controller
+    [Authorize(Roles = AppRoles.Medical)]
+    public class MedicalRecordController(IMedicalRecordService records, IAppointmentService appointments, IGenericRepository<LabTest> labTests) : AppController
     {
-        private readonly IMedicalRecordService _medicalRecordService;
-        private readonly IPatientService _patientService;
-        private readonly IDoctorService _doctorService;
-        private readonly IAppointmentService _appointmentService;
+        public async Task<IActionResult> Index() =>
+            View((await records.GetAllMedicalRecordsAsync()).OrderByDescending(r => r.VisitDate).ToList());
 
-        public MedicalRecordController(
-            IMedicalRecordService medicalRecordService,
-            IPatientService patientService,
-            IDoctorService doctorService,
-            IAppointmentService appointmentService)
-        {
-            _medicalRecordService = medicalRecordService;
-            _patientService = patientService;
-            _doctorService = doctorService;
-            _appointmentService = appointmentService;
-        }
-
-        // GET: MedicalRecord
-        public async Task<IActionResult> Index()
-        {
-            var medicalRecords = await _medicalRecordService.GetAllMedicalRecordsAsync();
-            return View(medicalRecords);
-        }
-
-        // GET: MedicalRecord/Details/5
         public async Task<IActionResult> Details(Guid id)
         {
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(id);
-            if (medicalRecord == null)
-            {
-                return NotFound();
-            }
-
-            return View(medicalRecord);
+            var record = await records.GetMedicalRecordByIdAsync(id);
+            ViewBag.LabTests = (await labTests.FindAsync(t => t.IsActive)).OrderBy(t => t.Name).ToList();
+            return record == null ? NotFound() : View(record);
         }
 
-        // GET: MedicalRecord/Create
+        [Authorize(Roles = AppRoles.Doctor)]
         public async Task<IActionResult> Create(Guid appointmentId)
         {
-            var appointment = await _appointmentService.GetAppointmentByIdAsync(appointmentId);
-            if (appointment == null)
-            {
+            var appointment = await appointments.GetAppointmentByIdAsync(appointmentId);
+            if (appointment is not { Status: "Scheduled" })
                 return NotFound();
-            }
+            if (appointment.Doctor.UserId != UserId)
+                return Forbid();
 
-            var patient = await _patientService.GetPatientByIdAsync(appointment.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(appointment.DoctorId);
-
-            var medicalRecordViewModel = new MedicalRecordViewModel
-            {
-                PatientId = appointment.PatientId,
-                DoctorId = appointment.DoctorId,
-                AppointmentId = appointmentId,
-                VisitDate = appointment.AppointmentDate
-            };
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.Appointment = appointment;
-
-            return View(medicalRecordViewModel);
+            ViewBag.Patient = appointment.Patient;
+            return View("Form", new RecordInput { AppointmentId = appointmentId });
         }
 
-        // POST: MedicalRecord/Create
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(MedicalRecordViewModel medicalRecordViewModel)
+        [HttpPost, Authorize(Roles = AppRoles.Doctor)]
+        public async Task<IActionResult> Create(RecordInput input)
         {
-            if (ModelState.IsValid)
+            var appointment = await appointments.GetAppointmentByIdAsync(input.AppointmentId);
+            if (appointment == null)
+                return NotFound();
+            if (appointment.Doctor.UserId != UserId)
+                return Forbid();
+
+            if (Validate(input))
             {
-                var medicalRecord = new MedicalRecord
+                var record = ToEntity(input);
+                record.AppointmentId = appointment.Id;
+                record.VisitDate = DateTime.Now;
+                if (await records.CreateMedicalRecordAsync(record))
                 {
-                    PatientId = medicalRecordViewModel.PatientId,
-                    DoctorId = medicalRecordViewModel.DoctorId,
-                    AppointmentId = medicalRecordViewModel.AppointmentId,
-                    VisitDate = medicalRecordViewModel.VisitDate,
-                    ChiefComplaint = medicalRecordViewModel.ChiefComplaint,
-                    Diagnosis = medicalRecordViewModel.Diagnosis,
-                    Treatment = medicalRecordViewModel.Treatment,
-                    Prescription = medicalRecordViewModel.Prescription,
-                    Notes = medicalRecordViewModel.Notes,
-                    FollowUpDate = medicalRecordViewModel.FollowUpDate
-                };
-
-                var result = await _medicalRecordService.CreateMedicalRecordAsync(medicalRecord);
-                if (result)
-                {
-                    // Mark appointment as completed
-                    await _appointmentService.CompleteAppointmentAsync(medicalRecordViewModel.AppointmentId);
-                    return RedirectToAction(nameof(Details), new { id = medicalRecord.Id });
+                    Report(true, "Muayene kaydedildi.", null);
+                    return RedirectToAction(nameof(Details), new { id = record.Id });
                 }
-                
-                ModelState.AddModelError("", "Failed to create medical record.");
+                ModelState.AddModelError("", "Bu randevunun muayenesi zaten kaydedilmiş veya randevu iptal edilmiş.");
             }
-            
-            var patient = await _patientService.GetPatientByIdAsync(medicalRecordViewModel.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(medicalRecordViewModel.DoctorId);
-            var appointment = await _appointmentService.GetAppointmentByIdAsync(medicalRecordViewModel.AppointmentId);
 
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.Appointment = appointment;
-            
-            return View(medicalRecordViewModel);
+            ViewBag.Patient = appointment.Patient;
+            return View("Form", input);
         }
 
-        // GET: MedicalRecord/Edit/5
+        [Authorize(Roles = AppRoles.Doctor)]
         public async Task<IActionResult> Edit(Guid id)
         {
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(id);
-            if (medicalRecord == null)
-            {
+            var r = await records.GetMedicalRecordByIdAsync(id);
+            if (r == null)
                 return NotFound();
-            }
+            if (r.Doctor.UserId != UserId)
+                return Forbid();
 
-            var patient = await _patientService.GetPatientByIdAsync(medicalRecord.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(medicalRecord.DoctorId);
-            var appointment = await _appointmentService.GetAppointmentByIdAsync(medicalRecord.AppointmentId);
-
-            var medicalRecordViewModel = new MedicalRecordViewModel
+            ViewBag.Patient = r.Patient;
+            return View("Form", new RecordInput
             {
-                Id = medicalRecord.Id,
-                PatientId = medicalRecord.PatientId,
-                DoctorId = medicalRecord.DoctorId,
-                AppointmentId = medicalRecord.AppointmentId,
-                VisitDate = medicalRecord.VisitDate,
-                ChiefComplaint = medicalRecord.ChiefComplaint,
-                Diagnosis = medicalRecord.Diagnosis,
-                Treatment = medicalRecord.Treatment,
-                Prescription = medicalRecord.Prescription,
-                Notes = medicalRecord.Notes,
-                FollowUpDate = medicalRecord.FollowUpDate
+                Id = r.Id, AppointmentId = r.AppointmentId, ChiefComplaint = r.ChiefComplaint, Diagnosis = r.Diagnosis,
+                Treatment = r.Treatment, Notes = r.Notes, FollowUpDate = r.FollowUpDate
+            });
+        }
+
+        [HttpPost, Authorize(Roles = AppRoles.Doctor)]
+        public async Task<IActionResult> Edit(RecordInput input)
+        {
+            var existing = await records.GetMedicalRecordByIdAsync(input.Id);
+            if (existing == null)
+                return NotFound();
+            if (existing.Doctor.UserId != UserId)
+                return Forbid();
+
+            ViewBag.Patient = existing.Patient;
+            if (!ModelState.IsValid)
+                return View("Form", input);
+
+            await records.UpdateMedicalRecordAsync(ToEntity(input));
+            Report(true, "Muayene kaydı güncellendi.", null);
+            return RedirectToAction(nameof(Details), new { id = input.Id });
+        }
+
+        private bool Validate(RecordInput input)
+        {
+            if (input.FollowUpDate < DateTime.Today)
+                ModelState.AddModelError(nameof(input.FollowUpDate), "Kontrol tarihi geçmişte olamaz.");
+            return ModelState.IsValid;
+        }
+
+        private static MedicalRecord ToEntity(RecordInput r)
+        {
+            var record = new MedicalRecord
+            {
+                ChiefComplaint = r.ChiefComplaint, Diagnosis = r.Diagnosis, Treatment = r.Treatment, Notes = r.Notes, FollowUpDate = r.FollowUpDate
             };
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.Appointment = appointment;
-
-            return View(medicalRecordViewModel);
-        }
-
-        // POST: MedicalRecord/Edit/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(Guid id, MedicalRecordViewModel medicalRecordViewModel)
-        {
-            if (id != medicalRecordViewModel.Id)
-            {
-                return NotFound();
-            }
-
-            if (ModelState.IsValid)
-            {
-                var medicalRecord = new MedicalRecord
-                {
-                    Id = medicalRecordViewModel.Id,
-                    PatientId = medicalRecordViewModel.PatientId,
-                    DoctorId = medicalRecordViewModel.DoctorId,
-                    AppointmentId = medicalRecordViewModel.AppointmentId,
-                    VisitDate = medicalRecordViewModel.VisitDate,
-                    ChiefComplaint = medicalRecordViewModel.ChiefComplaint,
-                    Diagnosis = medicalRecordViewModel.Diagnosis,
-                    Treatment = medicalRecordViewModel.Treatment,
-                    Prescription = medicalRecordViewModel.Prescription,
-                    Notes = medicalRecordViewModel.Notes,
-                    FollowUpDate = medicalRecordViewModel.FollowUpDate
-                };
-
-                var result = await _medicalRecordService.UpdateMedicalRecordAsync(medicalRecord);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Details), new { id = medicalRecord.Id });
-                }
-                
-                ModelState.AddModelError("", "Failed to update medical record.");
-            }
-            
-            var patient = await _patientService.GetPatientByIdAsync(medicalRecordViewModel.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(medicalRecordViewModel.DoctorId);
-            var appointment = await _appointmentService.GetAppointmentByIdAsync(medicalRecordViewModel.AppointmentId);
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.Appointment = appointment;
-            
-            return View(medicalRecordViewModel);
-        }
-
-        // GET: MedicalRecord/Delete/5
-        public async Task<IActionResult> Delete(Guid id)
-        {
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(id);
-            if (medicalRecord == null)
-            {
-                return NotFound();
-            }
-
-            return View(medicalRecord);
-        }
-
-        // POST: MedicalRecord/Delete/5
-        [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(Guid id)
-        {
-            await _medicalRecordService.DeleteMedicalRecordAsync(id);
-            return RedirectToAction(nameof(Index));
-        }
-
-        // GET: MedicalRecord/ByPatient/5
-        public async Task<IActionResult> ByPatient(Guid id)
-        {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
-            {
-                return NotFound();
-            }
-
-            var medicalRecords = await _medicalRecordService.GetMedicalRecordsByPatientAsync(id);
-            ViewBag.Patient = patient;
-            return View(medicalRecords);
-        }
-
-        // GET: MedicalRecord/ByDoctor/5
-        public async Task<IActionResult> ByDoctor(Guid id)
-        {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            var medicalRecords = await _medicalRecordService.GetMedicalRecordsByDoctorAsync(id);
-            ViewBag.Doctor = doctor;
-            return View(medicalRecords);
+            if (r.Id != Guid.Empty)
+                record.Id = r.Id;
+            return record;
         }
     }
 }

@@ -25,6 +25,7 @@ namespace HospitalManagement.Business.Interfaces
         Task<bool> UpdateLabTestRequestAsync(LabTestRequest request);
         Task<bool> CancelLabTestRequestAsync(Guid id);
         
+        Task<LabTestRequestItem> GetLabTestRequestItemByIdAsync(Guid itemId);
         Task<bool> AddLabTestRequestItemAsync(LabTestRequestItem item);
         Task<bool> UpdateLabTestRequestItemAsync(LabTestRequestItem item);
         Task<bool> DeleteLabTestRequestItemAsync(Guid itemId);

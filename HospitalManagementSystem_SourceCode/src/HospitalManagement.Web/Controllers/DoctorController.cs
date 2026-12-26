@@ -1,300 +1,172 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using HospitalManagement.Business.Interfaces;
+using HospitalManagement.DataAccess.Interfaces;
 using HospitalManagement.Domain.Entities;
-using HospitalManagement.Web.ViewModels;
+using HospitalManagement.Web.Infrastructure;
+using HospitalManagement.Web.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace HospitalManagement.Web.Controllers
 {
-    public class DoctorController : Controller
+    public class DoctorController(IDoctorService doctors, IUserService users, IGenericRepository<Department> departments, IGenericRepository<Specialty> specialties) : AppController
     {
-        private readonly IDoctorService _doctorService;
-        private readonly IUserService _userService;
-
-        public DoctorController(IDoctorService doctorService, IUserService userService)
+        public async Task<IActionResult> Index(string q)
         {
-            _doctorService = doctorService;
-            _userService = userService;
+            ViewBag.Query = q;
+            var list = string.IsNullOrWhiteSpace(q) ? await doctors.GetAllDoctorsAsync() : await doctors.SearchDoctorsAsync(q.Trim());
+            return View(list.OrderBy(d => d.Department.Name).ThenBy(d => d.User.FirstName).ToList());
         }
 
-        // GET: Doctor
-        public async Task<IActionResult> Index()
-        {
-            var doctors = await _doctorService.GetAllDoctorsAsync();
-            return View(doctors);
-        }
-
-        // GET: Doctor/Details/5
         public async Task<IActionResult> Details(Guid id)
         {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            return View(doctor);
+            var doctor = await doctors.GetDoctorByIdAsync(id);
+            return doctor == null ? NotFound() : View(doctor);
         }
 
-        // GET: Doctor/Create
-        public IActionResult Create()
+        [Authorize(Roles = AppRoles.Admin)]
+        public async Task<IActionResult> Create(Guid? userId)
         {
-            return View();
+            await FillListsAsync();
+            return View("Form", new DoctorInput { UserId = userId ?? Guid.Empty });
         }
 
-        // POST: Doctor/Create
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(DoctorViewModel doctorViewModel)
+        [HttpPost, Authorize(Roles = AppRoles.Admin)]
+        public async Task<IActionResult> Create(DoctorInput input)
         {
-            if (ModelState.IsValid)
-            {
-                var doctor = new Doctor
-                {
-                    UserId = doctorViewModel.UserId,
-                    DepartmentId = doctorViewModel.DepartmentId,
-                    SpecialtyId = doctorViewModel.SpecialtyId,
-                    LicenseNumber = doctorViewModel.LicenseNumber,
-                    Education = doctorViewModel.Education,
-                    Biography = doctorViewModel.Biography,
-                    ConsultationFee = doctorViewModel.ConsultationFee,
-                    IsAvailableForAppointment = true
-                };
+            await FillListsAsync();
+            var candidates = (List<SelectListItem>)ViewBag.Users;
+            if (candidates.All(u => u.Value != input.UserId.ToString()))
+                ModelState.AddModelError(nameof(input.UserId), "Doktor görevi olan bir kullanıcı seçin.");
+            await CheckListsAsync(input);
+            if (!ModelState.IsValid)
+                return View("Form", input);
 
-                var result = await _doctorService.CreateDoctorAsync(doctor);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Index));
-                }
-                
-                ModelState.AddModelError("", "License Number already exists.");
-            }
-            
-            return View(doctorViewModel);
+            var doctor = ToEntity(input);
+            DatabaseInitializer.AddDefaultSchedule(doctor);
+            if (!await doctors.CreateDoctorAsync(doctor))
+                return DuplicateLicense(input);
+
+            Report(true, "Doktor eklendi. Çalışma saatleri hafta içi 09.00-17.00 olarak ayarlandı.", null);
+            return RedirectToAction(nameof(Details), new { id = doctor.Id });
         }
 
-        // GET: Doctor/Edit/5
+        [Authorize(Roles = AppRoles.Admin)]
         public async Task<IActionResult> Edit(Guid id)
         {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
+            var d = await doctors.GetDoctorByIdAsync(id);
+            if (d == null)
                 return NotFound();
-            }
 
-            var doctorViewModel = new DoctorViewModel
+            await FillListsAsync();
+            return View("Form", new DoctorInput
             {
-                Id = doctor.Id,
-                UserId = doctor.UserId,
-                DepartmentId = doctor.DepartmentId,
-                SpecialtyId = doctor.SpecialtyId,
-                LicenseNumber = doctor.LicenseNumber,
-                Education = doctor.Education,
-                Biography = doctor.Biography,
-                ConsultationFee = doctor.ConsultationFee,
-                IsAvailableForAppointment = doctor.IsAvailableForAppointment
-            };
-
-            return View(doctorViewModel);
+                Id = d.Id, UserId = d.UserId, DepartmentId = d.DepartmentId, SpecialtyId = d.SpecialtyId, LicenseNumber = d.LicenseNumber,
+                Education = d.Education, Biography = d.Biography, ConsultationFee = d.ConsultationFee, IsAvailableForAppointment = d.IsAvailableForAppointment
+            });
         }
 
-        // POST: Doctor/Edit/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(Guid id, DoctorViewModel doctorViewModel)
+        [HttpPost, Authorize(Roles = AppRoles.Admin)]
+        public async Task<IActionResult> Edit(DoctorInput input)
         {
-            if (id != doctorViewModel.Id)
-            {
+            await FillListsAsync();
+            await CheckListsAsync(input);
+            if (!ModelState.IsValid)
+                return View("Form", input);
+            if (await doctors.GetDoctorByIdAsync(input.Id) == null)
                 return NotFound();
-            }
+            if (!await doctors.UpdateDoctorAsync(ToEntity(input)))
+                return DuplicateLicense(input);
+
+            Report(true, "Doktor bilgileri güncellendi.", null);
+            return RedirectToAction(nameof(Details), new { id = input.Id });
+        }
+
+        [HttpPost, Authorize(Roles = AppRoles.Admin)]
+        public async Task<IActionResult> SaveSchedule(ScheduleInput input)
+        {
+            if (input.EndTime <= input.StartTime)
+                ModelState.AddModelError("", "Bitiş saati başlangıçtan sonra olmalıdır.");
+            if (ModelState.IsValid)
+                Report(await doctors.AddDoctorScheduleAsync(new DoctorSchedule
+                {
+                    DoctorId = input.DoctorId, DayOfWeek = input.DayOfWeek, StartTime = input.StartTime,
+                    EndTime = input.EndTime, MaxAppointments = input.MaxAppointments
+                }), "Çalışma saati kaydedildi.", "Doktor bulunamadı.");
+            else
+                Report(false, null, FirstError());
+            return RedirectToAction(nameof(Details), new { id = input.DoctorId });
+        }
+
+        [HttpPost, Authorize(Roles = AppRoles.Admin)]
+        public async Task<IActionResult> DeleteSchedule(Guid id, Guid doctorId)
+        {
+            Report(await doctors.DeleteDoctorScheduleAsync(id), "Çalışma günü kaldırıldı.", "Kayıt bulunamadı.");
+            return RedirectToAction(nameof(Details), new { id = doctorId });
+        }
+
+        [HttpPost, Authorize(Roles = AppRoles.Admin + "," + AppRoles.Doctor)]
+        public async Task<IActionResult> RequestLeave(LeaveInput input)
+        {
+            var doctor = await doctors.GetDoctorByIdAsync(input.DoctorId);
+            if (doctor == null)
+                return NotFound();
+            if (doctor.UserId != UserId && !User.IsInRole(AppRoles.Admin))
+                return Forbid();
+            if (input.EndDate < input.StartDate || input.StartDate < DateTime.Today)
+                ModelState.AddModelError("", "İzin bugünden önce başlayamaz ve bitişi başlangıcından önce olamaz.");
 
             if (ModelState.IsValid)
-            {
-                var doctor = new Doctor
+                Report(await doctors.RequestLeaveAsync(new DoctorLeave
                 {
-                    Id = doctorViewModel.Id,
-                    UserId = doctorViewModel.UserId,
-                    DepartmentId = doctorViewModel.DepartmentId,
-                    SpecialtyId = doctorViewModel.SpecialtyId,
-                    LicenseNumber = doctorViewModel.LicenseNumber,
-                    Education = doctorViewModel.Education,
-                    Biography = doctorViewModel.Biography,
-                    ConsultationFee = doctorViewModel.ConsultationFee,
-                    IsAvailableForAppointment = doctorViewModel.IsAvailableForAppointment
-                };
-
-                var result = await _doctorService.UpdateDoctorAsync(doctor);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Index));
-                }
-                
-                ModelState.AddModelError("", "License Number already exists.");
-            }
-            
-            return View(doctorViewModel);
+                    DoctorId = input.DoctorId, StartDate = input.StartDate.Date, EndDate = input.EndDate.Date, Reason = input.Reason
+                }), "İzin isteği gönderildi.", "İzin isteği kaydedilemedi.");
+            else
+                Report(false, null, FirstError());
+            return RedirectToAction(nameof(Details), new { id = input.DoctorId });
         }
 
-        // GET: Doctor/Delete/5
-        public async Task<IActionResult> Delete(Guid id)
+        [HttpPost, Authorize(Roles = AppRoles.Admin)]
+        public async Task<IActionResult> DecideLeave(Guid id, Guid doctorId, bool approve)
         {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            return View(doctor);
+            var done = approve ? await doctors.ApproveLeaveAsync(id, UserId) : await doctors.RejectLeaveAsync(id, UserId);
+            Report(done, approve ? "İzin onaylandı. Bu tarihlerdeki mevcut randevuları kontrol edin." : "İzin reddedildi.", "Bu istek zaten sonuçlanmış.");
+            return RedirectToAction(nameof(Details), new { id = doctorId });
         }
 
-        // POST: Doctor/Delete/5
-        [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(Guid id)
+        private async Task FillListsAsync()
         {
-            await _doctorService.DeleteDoctorAsync(id);
-            return RedirectToAction(nameof(Index));
+            ViewBag.Departments = (await departments.FindAsync(d => d.IsActive)).OrderBy(d => d.Name).Select(d => new SelectListItem(d.Name, d.Id.ToString())).ToList();
+            ViewBag.Specialties = (await specialties.GetAllAsync()).OrderBy(s => s.Name).Select(s => new SelectListItem(s.Name, s.Id.ToString())).ToList();
+            ViewBag.Users = (await users.GetAllUsersAsync())
+                .Where(u => u.IsActive && u.Doctor == null && u.UserRoles.Any(r => r.Role.Name == AppRoles.Doctor))
+                .Select(u => new SelectListItem(Tr.Name(u), u.Id.ToString())).ToList();
         }
 
-        // GET: Doctor/Schedule/5
-        public async Task<IActionResult> Schedule(Guid id)
+        private async Task CheckListsAsync(DoctorInput input)
         {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            var schedules = await _doctorService.GetDoctorSchedulesAsync(id);
-            ViewBag.Doctor = doctor;
-            return View(schedules);
+            if (!await departments.ExistsAsync(d => d.Id == input.DepartmentId))
+                ModelState.AddModelError(nameof(input.DepartmentId), "Bir departman seçin.");
+            if (!await specialties.ExistsAsync(s => s.Id == input.SpecialtyId))
+                ModelState.AddModelError(nameof(input.SpecialtyId), "Bir uzmanlık seçin.");
         }
 
-        // GET: Doctor/AddSchedule/5
-        public async Task<IActionResult> AddSchedule(Guid id)
+        private IActionResult DuplicateLicense(DoctorInput input)
         {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
+            ModelState.AddModelError(nameof(input.LicenseNumber), "Bu sicil numarası başka bir doktora ait.");
+            return View("Form", input);
+        }
 
-            var scheduleViewModel = new DoctorScheduleViewModel
+        private static Doctor ToEntity(DoctorInput d)
+        {
+            var doctor = new Doctor
             {
-                DoctorId = id
+                UserId = d.UserId, DepartmentId = d.DepartmentId, SpecialtyId = d.SpecialtyId, LicenseNumber = d.LicenseNumber.Trim(),
+                Education = d.Education, Biography = d.Biography, ConsultationFee = d.ConsultationFee, IsAvailableForAppointment = d.IsAvailableForAppointment
             };
-
-            ViewBag.Doctor = doctor;
-            return View(scheduleViewModel);
-        }
-
-        // POST: Doctor/AddSchedule
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AddSchedule(DoctorScheduleViewModel scheduleViewModel)
-        {
-            if (ModelState.IsValid)
-            {
-                var schedule = new DoctorSchedule
-                {
-                    DoctorId = scheduleViewModel.DoctorId,
-                    DayOfWeek = scheduleViewModel.DayOfWeek,
-                    StartTime = scheduleViewModel.StartTime,
-                    EndTime = scheduleViewModel.EndTime,
-                    IsAvailable = scheduleViewModel.IsAvailable,
-                    MaxAppointments = scheduleViewModel.MaxAppointments
-                };
-
-                var result = await _doctorService.AddDoctorScheduleAsync(schedule);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Schedule), new { id = scheduleViewModel.DoctorId });
-                }
-                
-                ModelState.AddModelError("", "Failed to add schedule.");
-            }
-            
-            var doctor = await _doctorService.GetDoctorByIdAsync(scheduleViewModel.DoctorId);
-            ViewBag.Doctor = doctor;
-            return View(scheduleViewModel);
-        }
-
-        // GET: Doctor/Leaves/5
-        public async Task<IActionResult> Leaves(Guid id)
-        {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            var leaves = await _doctorService.GetDoctorLeavesAsync(id);
-            ViewBag.Doctor = doctor;
-            return View(leaves);
-        }
-
-        // GET: Doctor/RequestLeave/5
-        public async Task<IActionResult> RequestLeave(Guid id)
-        {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            var leaveViewModel = new DoctorLeaveViewModel
-            {
-                DoctorId = id
-            };
-
-            ViewBag.Doctor = doctor;
-            return View(leaveViewModel);
-        }
-
-        // POST: Doctor/RequestLeave
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RequestLeave(DoctorLeaveViewModel leaveViewModel)
-        {
-            if (ModelState.IsValid)
-            {
-                var leave = new DoctorLeave
-                {
-                    DoctorId = leaveViewModel.DoctorId,
-                    StartDate = leaveViewModel.StartDate,
-                    EndDate = leaveViewModel.EndDate,
-                    Reason = leaveViewModel.Reason
-                };
-
-                var result = await _doctorService.RequestLeaveAsync(leave);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Leaves), new { id = leaveViewModel.DoctorId });
-                }
-                
-                ModelState.AddModelError("", "Failed to request leave.");
-            }
-            
-            var doctor = await _doctorService.GetDoctorByIdAsync(leaveViewModel.DoctorId);
-            ViewBag.Doctor = doctor;
-            return View(leaveViewModel);
-        }
-
-        // GET: Doctor/Appointments/5
-        public async Task<IActionResult> Appointments(Guid id, DateTime? date = null)
-        {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            var appointments = await _doctorService.GetDoctorAppointmentsAsync(id, date);
-            ViewBag.Doctor = doctor;
-            ViewBag.Date = date ?? DateTime.Today;
-            return View(appointments);
+            if (d.Id != Guid.Empty)
+                doctor.Id = d.Id;
+            return doctor;
         }
     }
 }

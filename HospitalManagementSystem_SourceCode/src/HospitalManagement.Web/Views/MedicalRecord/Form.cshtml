@@ -1,0 +1,40 @@
+@model RecordInput
+@{
+    var isNew = Model.Id == Guid.Empty;
+    var patient = (Patient)ViewBag.Patient;
+    ViewData["Title"] = "Muayene";
+}
+<div class="head"><div><h1>Muayene: @Tr.Name(patient)</h1><span class="soft">Doğum tarihi @Tr.Date(patient.DateOfBirth), kan grubu @(patient.BloodType ?? "bilinmiyor")</span></div></div>
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="" method="post" class="panel">
+    <div asp-validation-summary="ModelOnly"></div>
+    <input type="hidden" asp-for="Id">
+    <input type="hidden" asp-for="AppointmentId">
+    <div class="fields">
+        <div class="full">
+            <label asp-for="ChiefComplaint"></label>
+            <textarea asp-for="ChiefComplaint"></textarea>
+            <span asp-validation-for="ChiefComplaint"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Diagnosis"></label>
+            <textarea asp-for="Diagnosis"></textarea>
+            <span asp-validation-for="Diagnosis"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Treatment"></label>
+            <textarea asp-for="Treatment"></textarea>
+            <span asp-validation-for="Treatment"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Notes"></label>
+            <textarea asp-for="Notes"></textarea>
+            <span asp-validation-for="Notes"></span>
+        </div>
+        <div>
+            <label asp-for="FollowUpDate"></label>
+            <input asp-for="FollowUpDate">
+            <span asp-validation-for="FollowUpDate"></span>
+        </div>
+    </div>
+    <button>Kaydet</button>
+</form>

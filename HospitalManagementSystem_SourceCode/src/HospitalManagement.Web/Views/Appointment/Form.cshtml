@@ -1,0 +1,44 @@
+@model AppointmentInput
+@{
+    var isNew = Model.Id == Guid.Empty;
+    ViewData["Title"] = isNew ? "Yeni randevu" : "Randevu düzenle";
+}
+<div class="head"><h1>@ViewData["Title"]</h1></div>
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="" method="post" class="panel">
+    <div asp-validation-summary="ModelOnly"></div>
+    <input type="hidden" asp-for="Id">
+    <div class="fields">
+        <div>
+            <label asp-for="PatientId"></label>
+            <select asp-for="PatientId" asp-items="ViewBag.Patients" required><option value="">Seçin</option></select>
+            <span asp-validation-for="PatientId"></span>
+        </div>
+        <div>
+            <label asp-for="DoctorId"></label>
+            <select asp-for="DoctorId" asp-items="ViewBag.Doctors" required><option value="">Seçin</option></select>
+            <span asp-validation-for="DoctorId"></span>
+        </div>
+        <div>
+            <label asp-for="AppointmentDate"></label>
+            <input asp-for="AppointmentDate" type="date">
+            <span asp-validation-for="AppointmentDate"></span>
+        </div>
+        <div>
+            <label asp-for="StartTime"></label>
+            <select asp-for="StartTime" required data-slots="@Url.Action("Slots")" data-time="@(Model.StartTime == default ? "" : Tr.Time(Model.StartTime))"
+                    data-doctor="@Model.DoctorId" data-date="@Tr.Iso(Model.AppointmentDate)"></select>
+            <span asp-validation-for="StartTime"></span>
+        </div>
+        <div>
+            <label asp-for="Type"></label>
+            <select asp-for="Type"><option value="Regular">Muayene</option><option value="Follow-up">Kontrol</option><option value="Emergency">Acil</option></select>
+            <span asp-validation-for="Type"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Notes"></label>
+            <textarea asp-for="Notes"></textarea>
+            <span asp-validation-for="Notes"></span>
+        </div>
+    </div>
+    <button>Kaydet</button>
+</form>

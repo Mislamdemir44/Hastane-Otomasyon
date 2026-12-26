@@ -1,250 +1,109 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using HospitalManagement.Business.Interfaces;
+using HospitalManagement.DataAccess.Interfaces;
 using HospitalManagement.Domain.Entities;
-using HospitalManagement.Web.ViewModels;
+using HospitalManagement.Web.Infrastructure;
+using HospitalManagement.Web.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace HospitalManagement.Web.Controllers
 {
-    public class PatientController : Controller
+    public class PatientController(IPatientService patients) : AppController
     {
-        private readonly IPatientService _patientService;
-
-        public PatientController(IPatientService patientService)
+        public async Task<IActionResult> Index(string q)
         {
-            _patientService = patientService;
+            ViewBag.Query = q;
+            var list = string.IsNullOrWhiteSpace(q) ? await patients.GetAllPatientsAsync() : await patients.SearchPatientsAsync(q.Trim());
+            return View(list.Where(p => p.IsActive).OrderBy(p => p.LastName).ThenBy(p => p.FirstName).ToList());
         }
 
-        // GET: Patient
-        public async Task<IActionResult> Index()
-        {
-            var patients = await _patientService.GetAllPatientsAsync();
-            return View(patients);
-        }
-
-        // GET: Patient/Details/5
         public async Task<IActionResult> Details(Guid id)
         {
-            var patient = await _patientService.GetPatientByIdAsync(id);
+            var patient = await patients.GetPatientByIdAsync(id);
+            return patient == null ? NotFound() : View(patient);
+        }
+
+        [Authorize(Roles = AppRoles.FrontDesk)]
+        public IActionResult Create() => View("Form", new PatientInput());
+
+        [HttpPost, Authorize(Roles = AppRoles.FrontDesk)]
+        public async Task<IActionResult> Create(PatientInput input)
+        {
+            var patient = Validate(input) ? ToEntity(input) : null;
             if (patient == null)
-            {
-                return NotFound();
-            }
+                return View("Form", input);
 
-            return View(patient);
+            if (!await patients.CreatePatientAsync(patient))
+                return DuplicateIdentity(input);
+
+            Report(true, "Hasta kaydedildi.", null);
+            return RedirectToAction(nameof(Details), new { id = patient.Id });
         }
 
-        // GET: Patient/Create
-        public IActionResult Create()
-        {
-            return View();
-        }
-
-        // POST: Patient/Create
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(PatientViewModel patientViewModel)
-        {
-            if (ModelState.IsValid)
-            {
-                var patient = new Patient
-                {
-                    IdentityNumber = patientViewModel.IdentityNumber,
-                    FirstName = patientViewModel.FirstName,
-                    LastName = patientViewModel.LastName,
-                    DateOfBirth = patientViewModel.DateOfBirth,
-                    Gender = patientViewModel.Gender,
-                    BloodType = patientViewModel.BloodType,
-                    Address = patientViewModel.Address,
-                    City = patientViewModel.City,
-                    Country = patientViewModel.Country,
-                    PhoneNumber = patientViewModel.PhoneNumber,
-                    Email = patientViewModel.Email,
-                    EmergencyContactName = patientViewModel.EmergencyContactName,
-                    EmergencyContactPhone = patientViewModel.EmergencyContactPhone,
-                    InsuranceProvider = patientViewModel.InsuranceProvider,
-                    InsuranceNumber = patientViewModel.InsuranceNumber
-                };
-
-                var result = await _patientService.CreatePatientAsync(patient);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Index));
-                }
-                
-                ModelState.AddModelError("", "Identity Number already exists.");
-            }
-            
-            return View(patientViewModel);
-        }
-
-        // GET: Patient/Edit/5
+        [Authorize(Roles = AppRoles.FrontDesk)]
         public async Task<IActionResult> Edit(Guid id)
         {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
-            {
+            var p = await patients.GetPatientByIdAsync(id);
+            if (p == null)
                 return NotFound();
-            }
 
-            var patientViewModel = new PatientViewModel
+            return View("Form", new PatientInput
             {
-                Id = patient.Id,
-                IdentityNumber = patient.IdentityNumber,
-                FirstName = patient.FirstName,
-                LastName = patient.LastName,
-                DateOfBirth = patient.DateOfBirth,
-                Gender = patient.Gender,
-                BloodType = patient.BloodType,
-                Address = patient.Address,
-                City = patient.City,
-                Country = patient.Country,
-                PhoneNumber = patient.PhoneNumber,
-                Email = patient.Email,
-                EmergencyContactName = patient.EmergencyContactName,
-                EmergencyContactPhone = patient.EmergencyContactPhone,
-                InsuranceProvider = patient.InsuranceProvider,
-                InsuranceNumber = patient.InsuranceNumber
-            };
-
-            return View(patientViewModel);
+                Id = p.Id, IdentityNumber = p.IdentityNumber, FirstName = p.FirstName, LastName = p.LastName, DateOfBirth = p.DateOfBirth,
+                Gender = p.Gender, BloodType = p.BloodType, PhoneNumber = p.PhoneNumber, Email = p.Email, Address = p.Address, City = p.City,
+                EmergencyContactName = p.EmergencyContactName, EmergencyContactPhone = p.EmergencyContactPhone,
+                InsuranceProvider = p.InsuranceProvider, InsuranceNumber = p.InsuranceNumber
+            });
         }
 
-        // POST: Patient/Edit/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(Guid id, PatientViewModel patientViewModel)
+        [HttpPost, Authorize(Roles = AppRoles.FrontDesk)]
+        public async Task<IActionResult> Edit(PatientInput input)
         {
-            if (id != patientViewModel.Id)
-            {
+            if (!Validate(input))
+                return View("Form", input);
+
+            if (await patients.GetPatientByIdAsync(input.Id) == null)
                 return NotFound();
-            }
+            if (!await patients.UpdatePatientAsync(ToEntity(input)))
+                return DuplicateIdentity(input);
 
-            if (ModelState.IsValid)
-            {
-                var patient = new Patient
-                {
-                    Id = patientViewModel.Id,
-                    IdentityNumber = patientViewModel.IdentityNumber,
-                    FirstName = patientViewModel.FirstName,
-                    LastName = patientViewModel.LastName,
-                    DateOfBirth = patientViewModel.DateOfBirth,
-                    Gender = patientViewModel.Gender,
-                    BloodType = patientViewModel.BloodType,
-                    Address = patientViewModel.Address,
-                    City = patientViewModel.City,
-                    Country = patientViewModel.Country,
-                    PhoneNumber = patientViewModel.PhoneNumber,
-                    Email = patientViewModel.Email,
-                    EmergencyContactName = patientViewModel.EmergencyContactName,
-                    EmergencyContactPhone = patientViewModel.EmergencyContactPhone,
-                    InsuranceProvider = patientViewModel.InsuranceProvider,
-                    InsuranceNumber = patientViewModel.InsuranceNumber
-                };
-
-                var result = await _patientService.UpdatePatientAsync(patient);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Index));
-                }
-                
-                ModelState.AddModelError("", "Identity Number already exists.");
-            }
-            
-            return View(patientViewModel);
+            Report(true, "Hasta bilgileri güncellendi.", null);
+            return RedirectToAction(nameof(Details), new { id = input.Id });
         }
 
-        // GET: Patient/Delete/5
-        public async Task<IActionResult> Delete(Guid id)
+        [HttpPost, Authorize(Roles = AppRoles.Admin)]
+        public async Task<IActionResult> Deactivate(Guid id)
         {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
-            {
-                return NotFound();
-            }
-
-            return View(patient);
-        }
-
-        // POST: Patient/Delete/5
-        [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(Guid id)
-        {
-            await _patientService.DeletePatientAsync(id);
+            Report(await patients.DeletePatientAsync(id), "Hasta pasife alındı. Geçmiş kayıtları duruyor.", "Hasta bulunamadı.");
             return RedirectToAction(nameof(Index));
         }
 
-        // GET: Patient/Search
-        public IActionResult Search()
+        private bool Validate(PatientInput input)
         {
-            return View();
+            if (input.DateOfBirth > DateTime.Today || input.DateOfBirth < new DateTime(1900, 1, 1))
+                ModelState.AddModelError(nameof(input.DateOfBirth), "Geçerli bir doğum tarihi seçin.");
+            return ModelState.IsValid;
         }
 
-        // POST: Patient/Search
-        [HttpPost]
-        public async Task<IActionResult> Search(string searchTerm)
+        private IActionResult DuplicateIdentity(PatientInput input)
         {
-            var patients = await _patientService.SearchPatientsAsync(searchTerm);
-            return View("Index", patients);
+            ModelState.AddModelError(nameof(input.IdentityNumber), "Bu kimlik numarasıyla kayıtlı bir hasta var.");
+            return View("Form", input);
         }
 
-        // GET: Patient/MedicalRecords/5
-        public async Task<IActionResult> MedicalRecords(Guid id)
+        private static Patient ToEntity(PatientInput p)
         {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
+            var patient = new Patient
             {
-                return NotFound();
-            }
-
-            var medicalRecords = await _patientService.GetPatientMedicalRecordsAsync(id);
-            ViewBag.Patient = patient;
-            return View(medicalRecords);
-        }
-
-        // GET: Patient/Appointments/5
-        public async Task<IActionResult> Appointments(Guid id)
-        {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
-            {
-                return NotFound();
-            }
-
-            var appointments = await _patientService.GetPatientAppointmentsAsync(id);
-            ViewBag.Patient = patient;
-            return View(appointments);
-        }
-
-        // GET: Patient/Prescriptions/5
-        public async Task<IActionResult> Prescriptions(Guid id)
-        {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
-            {
-                return NotFound();
-            }
-
-            var prescriptions = await _patientService.GetPatientPrescriptionsAsync(id);
-            ViewBag.Patient = patient;
-            return View(prescriptions);
-        }
-
-        // GET: Patient/Invoices/5
-        public async Task<IActionResult> Invoices(Guid id)
-        {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
-            {
-                return NotFound();
-            }
-
-            var invoices = await _patientService.GetPatientInvoicesAsync(id);
-            ViewBag.Patient = patient;
-            return View(invoices);
+                IdentityNumber = p.IdentityNumber, FirstName = p.FirstName, LastName = p.LastName, DateOfBirth = p.DateOfBirth.Value,
+                Gender = p.Gender, BloodType = p.BloodType, PhoneNumber = p.PhoneNumber, Email = p.Email, Address = p.Address, City = p.City,
+                Country = "Türkiye", EmergencyContactName = p.EmergencyContactName, EmergencyContactPhone = p.EmergencyContactPhone,
+                InsuranceProvider = p.InsuranceProvider, InsuranceNumber = p.InsuranceNumber
+            };
+            if (p.Id != Guid.Empty)
+                patient.Id = p.Id;
+            return patient;
         }
     }
 }

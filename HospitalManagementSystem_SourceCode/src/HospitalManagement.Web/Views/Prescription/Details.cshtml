@@ -1,0 +1,52 @@
+@model Prescription
+@{
+    ViewData["Title"] = "Reçete";
+    var canEdit = Model.Status == "Active" && User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == Model.Doctor.UserId.ToString();
+}
+<div class="head">
+    <div><h1>Reçete: @Tr.Name(Model.Patient)</h1><span class="soft">@Tr.Date(Model.PrescriptionDate), @Tr.Name(Model.Doctor)</span> <partial name="_State" model="Model.Status" /></div>
+    <div class="actions">
+        <a asp-controller="MedicalRecord" asp-action="Details" asp-route-id="@Model.MedicalRecordId">Muayene kaydı</a>
+        @if (Model.Status == "Active" && Model.PrescriptionItems.Count > 0 && User.IsInAny(AppRoles.Pharmacy))
+        {
+            <form asp-action="Fill" method="post" data-confirm="İlaçlar teslim edilip stoktan düşülsün mü?"><input type="hidden" name="id" value="@Model.Id"><button>İlaçları teslim et</button></form>
+        }
+    </div>
+</div>
+<section class="panel">
+    @if (Model.PrescriptionItems.Count == 0)
+    {
+        <p class="soft">Reçetede ilaç yok.</p>
+    }
+    else
+    {
+        <table>
+            <thead><tr><th>İlaç</th><th>Doz</th><th>Sıklık</th><th>Süre</th><th class="num">Kutu</th><th>Açıklama</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var i in Model.PrescriptionItems)
+            {
+                <tr>
+                    <td>@i.Medication.Name @i.Medication.Strength</td><td>@i.Dosage</td><td>@i.Frequency</td><td>@i.Duration</td><td class="num">@i.Quantity</td><td>@i.Instructions</td>
+                    <td>@if (canEdit) { <form asp-action="RemoveItem" method="post"><input type="hidden" name="id" value="@i.Id"><input type="hidden" name="prescriptionId" value="@Model.Id"><button class="link bad">Çıkar</button></form> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>
+@if (canEdit)
+{
+    <form asp-action="AddItem" method="post" class="panel">
+        <h2>İlaç ekle</h2>
+        <input type="hidden" name="PrescriptionId" value="@Model.Id">
+        <div class="fields">
+            <div><label for="med">İlaç</label><select id="med" name="MedicationId" asp-items="ViewBag.Medications"></select></div>
+            <div><label for="dose">Doz</label><input id="dose" name="Dosage" placeholder="1 tablet" maxlength="100" required></div>
+            <div><label for="freq">Sıklık</label><input id="freq" name="Frequency" placeholder="Günde 2 kez" maxlength="100" required></div>
+            <div><label for="dur">Süre</label><input id="dur" name="Duration" placeholder="7 gün" maxlength="100"></div>
+            <div><label for="qty">Kutu</label><input id="qty" name="Quantity" type="number" min="1" max="100" value="1" required></div>
+            <div><label for="ins">Açıklama</label><input id="ins" name="Instructions" maxlength="500"></div>
+        </div>
+        <button class="second">İlacı ekle</button>
+    </form>
+}

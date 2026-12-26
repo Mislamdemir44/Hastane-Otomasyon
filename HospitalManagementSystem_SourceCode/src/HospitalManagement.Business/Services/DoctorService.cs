@@ -63,10 +63,8 @@ namespace HospitalManagement.Business.Services
             }
 
             searchTerm = searchTerm.ToLower();
-            
-            // This is a simplified search. In a real application, you would use joins or navigation properties
-            // to search through related User entity for name, etc.
             return await _doctorRepository.FindAsync(d =>
+                (d.User.FirstName + " " + d.User.LastName).ToLower().Contains(searchTerm) ||
                 d.LicenseNumber.ToLower().Contains(searchTerm) ||
                 d.Biography.ToLower().Contains(searchTerm));
         }

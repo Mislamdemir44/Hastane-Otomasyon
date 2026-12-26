@@ -1,0 +1,35 @@
+@model Appointment
+@{
+    ViewData["Title"] = "Randevu";
+    var open = Model.Status == "Scheduled";
+    var isOwnDoctor = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == Model.Doctor.UserId.ToString();
+}
+<div class="head">
+    <div><h1>@Tr.LongDate(Model.AppointmentDate), @Tr.Time(Model.StartTime)</h1><partial name="_State" model="Model.Status" /></div>
+    <div class="actions">
+        @if (open && isOwnDoctor)
+        {
+            <a class="button" asp-controller="MedicalRecord" asp-action="Create" asp-route-appointmentId="@Model.Id">Muayeneyi kaydet</a>
+        }
+        @if (Model.MedicalRecord != null && User.IsInAny(AppRoles.Medical))
+        {
+            <a class="button second" asp-controller="MedicalRecord" asp-action="Details" asp-route-id="@Model.MedicalRecord.Id">Muayene kaydı</a>
+        }
+        @if (open && User.IsInAny(AppRoles.FrontDesk))
+        {
+            <a class="button second" asp-action="Edit" asp-route-id="@Model.Id">Düzenle</a>
+            <form asp-action="NoShow" method="post"><input type="hidden" name="id" value="@Model.Id"><button class="link">Hasta gelmedi</button></form>
+            <form asp-action="Cancel" method="post" data-confirm="Randevu iptal edilsin mi?"><input type="hidden" name="id" value="@Model.Id"><button class="link bad">İptal et</button></form>
+        }
+    </div>
+</div>
+<section class="panel">
+    <dl>
+        <dt>Hasta</dt><dd><a asp-controller="Patient" asp-action="Details" asp-route-id="@Model.PatientId">@Tr.Name(Model.Patient)</a></dd>
+        <dt>Doktor</dt><dd>@Tr.Name(Model.Doctor)</dd>
+        <dt>Departman</dt><dd>@Model.Department.Name</dd>
+        <dt>Tür</dt><dd>@Tr.Text(Model.Type)</dd>
+        <dt>Not</dt><dd>@Model.Notes</dd>
+        <dt>Oluşturan</dt><dd>@Tr.Name(Model.CreatedBy)</dd>
+    </dl>
+</section>

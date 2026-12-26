@@ -1,0 +1,46 @@
+@model LabTestRequest
+@{
+    ViewData["Title"] = "Test isteği";
+    var isOwn = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == Model.Doctor.UserId.ToString();
+}
+<div class="head">
+    <div><h1>Test isteği: @Tr.Name(Model.Patient)</h1><span class="soft">@Tr.Date(Model.RequestDate), @Tr.Name(Model.Doctor), öncelik: @Tr.Text(Model.Priority)</span> <partial name="_State" model="Model.Status" /></div>
+    @if (isOwn && Model.Status == "Requested")
+    {
+        <form asp-action="CancelRequest" method="post" data-confirm="Test isteği iptal edilsin mi?"><input type="hidden" name="id" value="@Model.Id"><button class="link bad">İptal et</button></form>
+    }
+</div>
+@foreach (var item in Model.LabTestRequestItems.OrderBy(i => i.LabTest.Name))
+{
+    <section class="panel">
+        <h2>@item.LabTest.Name</h2>
+        @if (item.ResultValue != null)
+        {
+            <dl>
+                <dt>Sonuç</dt><dd><strong>@item.ResultValue</strong></dd>
+                <dt>Referans aralığı</dt><dd>@item.ReferenceRange</dd>
+                <dt>Açıklama</dt><dd>@item.Remarks</dd>
+                <dt>Giren</dt><dd>@Tr.Name(item.Technician), @Tr.Date(item.ResultDate)</dd>
+                <dt>Onay</dt><dd>@(item.VerifiedBy == null ? "Bekliyor" : Tr.Name(item.VerifiedBy))</dd>
+            </dl>
+        }
+        else
+        {
+            <partial name="_State" model="item.Status" />
+        }
+        @if (item.VerifiedById == null && item.Status != "Cancelled" && User.IsInRole(AppRoles.LabTechnician))
+        {
+            <form asp-action="EnterResult" method="post" class="inline">
+                <input type="hidden" name="id" value="@item.Id"><input type="hidden" name="requestId" value="@Model.Id">
+                <div><label for="v-@item.Id">Sonuç</label><input id="v-@item.Id" name="resultValue" value="@item.ResultValue" maxlength="200" required></div>
+                <div><label for="r-@item.Id">Referans aralığı</label><input id="r-@item.Id" name="referenceRange" value="@item.ReferenceRange" maxlength="200"></div>
+                <div><label for="m-@item.Id">Açıklama</label><input id="m-@item.Id" name="remarks" value="@item.Remarks" maxlength="500"></div>
+                <button class="second">Sonucu kaydet</button>
+            </form>
+        }
+        @if (item.VerifiedById == null && item.Status == "Completed" && User.IsInRole(AppRoles.Doctor))
+        {
+            <form asp-action="Verify" method="post"><input type="hidden" name="id" value="@item.Id"><input type="hidden" name="requestId" value="@Model.Id"><button class="second">Sonucu onayla</button></form>
+        }
+    </section>
+}

@@ -1,114 +1,76 @@
 # Hastane Otomasyon Sistemi
 
-Bu proje, ASP.NET Core, Entity Framework Core ve PostgreSQL kullanılarak geliştirilmiş katmanlı mimaride bir hastane otomasyon sistemi taslağıdır.
+ASP.NET Core 8, Entity Framework Core ve PostgreSQL ile katmanlı mimaride geliştirilmiş hastane yönetim uygulaması.
 
-> **Durum: geliştirme aşamasında, henüz derlenemez.** Proje (`.csproj`) dosyaları ile fatura, laboratuvar, tıbbi kayıt ve reçete servislerinin sınıfları eksiktir. Hasta, doktor, randevu ve kullanıcı servisleri yazılmıştır.
+## Neler yapılabiliyor?
 
-## Hedeflenen özellikler
+| Bölüm | İşlemler | Kim kullanır? |
+|---|---|---|
+| Hastalar | Kayıt, arama, düzenleme, geçmişi görme | Tüm personel görür; resepsiyon, hemşire ve yönetici kaydeder |
+| Randevular | Doktorun boş saatlerinden randevu verme, değiştirme, iptal | Resepsiyon, hemşire, yönetici |
+| Doktorlar | Çalışma saatleri, izin isteme ve onaylama | Yönetici; doktor kendi iznini ister |
+| Muayeneler | Şikâyet, tanı, tedavi ve kontrol tarihi | Randevunun doktoru |
+| Reçeteler ve ilaçlar | Reçete yazma, teslim, stok takibi | Doktor yazar; hemşire veya yönetici teslim eder |
+| Laboratuvar | Test isteme, sonuç girme, onaylama | Doktor ister ve onaylar; laboratuvar teknisyeni sonuç girer |
+| Faturalar | Kalem, indirim, vergi, ödeme, gelir raporu | Resepsiyon, yönetici |
+| Kullanıcılar ve tanımlar | Hesaplar, görevler, departmanlar | Yönetici |
 
-- **Hasta Yönetimi**: Hasta kayıtları, hasta arama, hasta detayları
-- **Doktor Yönetimi**: Doktor kayıtları, doktor programları, izin yönetimi
-- **Randevu Yönetimi**: Randevu oluşturma, randevu listeleme, randevu iptal etme
-- **Tıbbi Kayıt Yönetimi**: Muayene kayıtları, hasta geçmişi
-- **Reçete Yönetimi**: Reçete oluşturma, ilaç listeleme
-- **Laboratuvar Yönetimi**: Test istekleri, test sonuçları
-- **Faturalama**: Fatura oluşturma, ödeme alma, fatura raporları
+Korunan kurallar: aynı saate iki randevu verilemez, stoktan fazla ilaç teslim edilemez, kalan borçtan fazla ödeme
+alınamaz, onaylanmış test sonucu değiştirilemez. Hasta, fatura ve test kayıtları silinmez; pasife alınır veya iptal edilir.
 
-## Teknoloji Stack
+## Kurulum
 
-- **Backend**: ASP.NET Core 5.0
-- **ORM**: Entity Framework Core 5.0
-- **Veritabanı**: PostgreSQL 12.0+
-- **Frontend**: ASP.NET Core MVC, Bootstrap 4, jQuery
-- **Mimari**: N-Tier Architecture, Repository Pattern, Unit of Work
+1. .NET 8 SDK ve PostgreSQL kurun.
+2. `HospitalManagementSystem_SourceCode/src/HospitalManagement.Web` klasöründeki `appsettings.Local.example.json`
+   dosyasını `appsettings.Local.json` adıyla kopyalayın; veritabanı parolasını ve ilk yöneticinin parolasını yazın.
+   Bu dosya git'e eklenmez.
+3. Çalıştırın:
 
-## Sistem Gereksinimleri
-
-- .NET Core SDK 5.0 veya üzeri
-- PostgreSQL 12.0 veya üzeri
-- Modern bir web tarayıcısı (Chrome, Firefox, Edge vb.)
-
-## Kurulum (proje dosyaları eklendikten sonra)
-
-1. **Veritabanı Kurulumu**
-   ```sql
-   CREATE DATABASE HospitalManagementDB;
-   ```
-
-2. **Proje Yapılandırması**
-   - `appsettings.json` dosyasındaki bağlantı dizesini (connection string) kendi veritabanı bilgilerinizle güncelleyin:
-   ```json
-   "ConnectionStrings": {
-     "DefaultConnection": "Host=localhost;Port=5432;Database=HospitalManagementDB;Username=KULLANICI_ADI;Password=SIFRE;"
-   }
-   ```
-
-3. **Veritabanı Migrasyonu**
-   ```bash
-   dotnet ef migrations add InitialCreate --project HospitalManagement.DataAccess --startup-project HospitalManagement.Web
-   dotnet ef database update --project HospitalManagement.DataAccess --startup-project HospitalManagement.Web
-   ```
-
-4. **Projeyi Çalıştırma**
-   ```bash
-   dotnet build
-   dotnet run --project HospitalManagement.Web
-   ```
-
-5. **Tarayıcıda Açma**
-   - Tarayıcınızda `https://localhost:5001` adresine gidin
-
-## Proje Yapısı
-
-```
-HospitalManagementSystem/
-├── src/
-│   ├── HospitalManagement.Domain/        # Entity sınıfları
-│   ├── HospitalManagement.DataAccess/    # Veritabanı erişim katmanı
-│   ├── HospitalManagement.Business/      # İş mantığı katmanı
-│   └── HospitalManagement.Web/           # Kullanıcı arayüzü katmanı (MVC)
-└── docs/
-    ├── requirements.md                   # Sistem gereksinimleri
-    ├── architecture.md                   # Mimari tasarım
-    ├── database_schema.md                # Veritabanı şeması
-    ├── documentation.md                  # Teknik dokümantasyon
-    ├── user_guide.md                     # Kullanım kılavuzu
-    └── solid_mvc_analysis.md             # SOLID ve MVC analizi
+```bash
+cd HospitalManagementSystem_SourceCode/src
+dotnet run --project HospitalManagement.Web
 ```
 
-## Katmanlar
+Uygulama http://localhost:5000 adresinde açılır. Veritabanı, görevler ve yönetici hesabı ilk çalıştırmada oluşur.
 
-### Domain Katmanı
-Domain katmanı, sistemin temel veri modellerini içerir. Her entity, `BaseEntity` sınıfından türetilmiştir ve temel özellikleri (Id, CreatedAt, UpdatedAt vb.) içerir.
+`SeedDemoData` değeri `true` ise uydurma hastalar, randevular ve şu hesaplar da eklenir: `doktor1`, `doktor2`, `hemsire`,
+`resepsiyon`, `laborant`. Hepsinin parolası yöneticininkiyle aynıdır; gerçek kullanımda bu ayarı `false` yapın.
 
-### DataAccess Katmanı
-DataAccess katmanı, Entity Framework Core kullanarak veritabanı erişimini sağlar. Repository Pattern ve Unit of Work desenleri kullanılarak veri erişimi soyutlanmıştır.
+Tablolar şu an doğrudan modelden oluşturulur. Modeli sonradan değiştirecekseniz önce migration ekleyin;
+uygulama migration bulduğunda açılışta onu uygular:
 
-### Business Katmanı
-Business katmanı, sistemin iş mantığını içerir. Her servis, ilgili domain alanıyla ilgili işlemleri yönetir.
+```bash
+dotnet ef migrations add IlkSurum --project HospitalManagement.DataAccess --startup-project HospitalManagement.Web
+```
 
-### Web Katmanı
-Web katmanı, ASP.NET Core MVC kullanarak kullanıcı arayüzünü sağlar. Controller'lar, View'lar ve ViewModel'ler bu katmanda yer alır.
+## Testler
 
-## Kullanım
+Testler gerçek bir PostgreSQL üzerinde uçtan uca çalışır. Bağlantı bilgisi `HOSPITAL_TEST_DB` ortam değişkeninden okunur;
+bu veritabanı her çalıştırmada silinip yeniden oluşturulur.
 
-Detaylı kullanım bilgileri için `docs/user_guide.md` dosyasına bakınız.
+```bash
+dotnet test HospitalManagement.sln
+```
 
-## Tasarım notları
+GitHub Actions her gönderimde projeyi derler ve testleri çalıştırır.
 
-SOLID ve MVC üzerine tasarım notları için `docs/solid_mvc_analysis.md` dosyasına bakınız.
+## Yapı
 
-## Katkıda Bulunma
+| Klasör | Görev |
+|---|---|
+| `HospitalManagement.Domain` | Varlık sınıfları |
+| `HospitalManagement.DataAccess` | EF Core, repository ve Unit of Work |
+| `HospitalManagement.Business` | İş kuralları ve servisler |
+| `HospitalManagement.Web` | ASP.NET Core MVC, giriş ve yetkilendirme |
+| `HospitalManagement.Tests` | Uçtan uca testler |
 
-1. Bu repo'yu fork edin
-2. Feature branch'inizi oluşturun (`git checkout -b feature/amazing-feature`)
-3. Değişikliklerinizi commit edin (`git commit -m 'Add some amazing feature'`)
-4. Branch'inize push edin (`git push origin feature/amazing-feature`)
-5. Pull Request oluşturun
+Tasarım belgeleri [`docs`](HospitalManagementSystem_SourceCode/docs) klasöründedir.
 
+## Bilinen sınırlar
+
+- Bildirim ve işlem günlüğü tabloları var, ekranları henüz yok.
+- Bu bir öğrenme projesidir. Gerçek hasta verisiyle kullanılmadan önce güvenlik ve KVKK açısından denetlenmelidir.
 
 ## İletişim
 
-Proje Sahibi - [m.islamdemir44@gmail.com]
-
-Proje Linki: [https://github.com/Mislamdemir44/Hastane-Otomasyon/](https://github.com/Mislamdemir44/Hastane-Otomasyon)
+Muhammet İslam Demir · [LinkedIn](https://www.linkedin.com/in/mislamdemir44/) · [GitHub](https://github.com/Mislamdemir44)

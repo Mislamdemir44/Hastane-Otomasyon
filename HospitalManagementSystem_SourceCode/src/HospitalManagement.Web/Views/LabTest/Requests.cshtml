@@ -1,0 +1,28 @@
+@model List<LabTestRequest>
+@{ ViewData["Title"] = "Laboratuvar"; string status = ViewBag.Status; }
+<div class="head"><h1>Laboratuvar istekleri</h1><a class="button second" asp-action="Index">Test listesi</a></div>
+<form method="get" class="panel inline">
+    <div><label for="status">Durum</label><select id="status" name="status">
+        <option value="">Tümü</option>
+        @foreach (var s in new[] { "Requested", "In Progress", "Completed", "Cancelled" })
+        {
+            <option value="@s" selected="@(s == status)">@Tr.Text(s)</option>
+        }
+    </select></div>
+    <button class="second">Göster</button>
+</form>
+<section class="panel">
+    @if (Model.Count == 0)
+    {
+        <p class="soft">İstek yok.</p>
+    }
+    <table>
+        <thead><tr><th>Tarih</th><th>Hasta</th><th>İsteyen</th><th>Öncelik</th><th>Durum</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model)
+        {
+            <tr><td><a asp-action="RequestDetails" asp-route-id="@r.Id">@Tr.Date(r.RequestDate)</a></td><td>@Tr.Name(r.Patient)</td><td>@Tr.Name(r.Doctor)</td><td>@Tr.Text(r.Priority)</td><td><partial name="_State" model="r.Status" /></td></tr>
+        }
+        </tbody>
+    </table>
+</section>

@@ -1,0 +1,70 @@
+@model Invoice
+@{
+    ViewData["Title"] = Model.InvoiceNumber;
+    var open = Model.Status != "Cancelled";
+    var remaining = Model.TotalAmount - Model.PaidAmount;
+}
+<div class="head">
+    <div><h1>@Model.InvoiceNumber</h1><a asp-controller="Patient" asp-action="Details" asp-route-id="@Model.PatientId">@Tr.Name(Model.Patient)</a> <partial name="_State" model="Model.Status" /></div>
+    @if (open && Model.PaidAmount == 0)
+    {
+        <form asp-action="Cancel" method="post" data-confirm="Fatura iptal edilsin mi?"><input type="hidden" name="id" value="@Model.Id"><button class="link bad">Faturayı iptal et</button></form>
+    }
+</div>
+<section class="panel">
+    <table>
+        <thead><tr><th>Açıklama</th><th>Hizmet</th><th class="num">Miktar</th><th class="num">Birim fiyat</th><th class="num">İndirim</th><th class="num">Vergi</th><th class="num">Tutar</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var i in Model.InvoiceItems)
+        {
+            <tr>
+                <td>@i.Description</td><td>@Tr.Text(i.ServiceType)</td><td class="num">@i.Quantity</td><td class="num">@Tr.Money(i.UnitPrice)</td>
+                <td class="num">%@i.Discount.ToString("0.##")</td><td class="num">%@i.TaxRate.ToString("0.##")</td><td class="num">@Tr.Money(i.TotalPrice)</td>
+                <td>@if (open) { <form asp-action="RemoveItem" method="post"><input type="hidden" name="id" value="@i.Id"><input type="hidden" name="invoiceId" value="@Model.Id"><button class="link bad">Çıkar</button></form> }</td>
+            </tr>
+        }
+        <tr><td colspan="6"><strong>Toplam</strong></td><td class="num"><strong>@Tr.Money(Model.TotalAmount)</strong></td><td></td></tr>
+        <tr><td colspan="6">Ödenen</td><td class="num">@Tr.Money(Model.PaidAmount)</td><td></td></tr>
+        <tr><td colspan="6">Kalan (son ödeme @Tr.Date(Model.DueDate))</td><td class="num">@Tr.Money(open ? remaining : 0)</td><td></td></tr>
+        </tbody>
+    </table>
+</section>
+@if (open)
+{
+    <form asp-action="AddItem" method="post" class="panel">
+        <h2>Kalem ekle</h2>
+        <input type="hidden" name="InvoiceId" value="@Model.Id">
+        <div class="fields">
+            <div><label for="desc">Açıklama</label><input id="desc" name="Description" maxlength="200" required></div>
+            <div><label for="service">Hizmet</label><select id="service" name="ServiceType"><option value="Consultation">Muayene</option><option value="Lab Test">Laboratuvar</option><option value="Medication">İlaç</option><option value="Procedure">İşlem</option></select></div>
+            <div><label for="quantity">Miktar</label><input id="quantity" name="Quantity" type="number" min="1" max="1000" value="1" required></div>
+            <div><label for="price">Birim fiyat (TL)</label><input id="price" name="UnitPrice" type="number" min="0.01" step="0.01" required></div>
+            <div><label for="discount">İndirim (%)</label><input id="discount" name="Discount" type="number" min="0" max="100" step="0.01" value="0" required></div>
+            <div><label for="tax">Vergi (%)</label><input id="tax" name="TaxRate" type="number" min="0" max="100" step="0.01" value="10" required></div>
+        </div>
+        <button class="second">Kalemi ekle</button>
+    </form>
+}
+<section class="panel">
+    <h2>Ödemeler</h2>
+    @if (Model.Payments.Count == 0)
+    {
+        <p class="soft">Ödeme alınmadı.</p>
+    }
+    <table>
+        @foreach (var p in Model.Payments.OrderBy(p => p.PaymentDate))
+        {
+            <tr><td>@Tr.Date(p.PaymentDate)</td><td>@Tr.Text(p.PaymentMethod)</td><td>@p.TransactionId</td><td>@Tr.Name(p.ReceivedBy)</td><td class="num">@Tr.Money(p.Amount)</td></tr>
+        }
+    </table>
+    @if (open && remaining > 0)
+    {
+        <form asp-action="Pay" method="post" class="inline">
+            <input type="hidden" name="InvoiceId" value="@Model.Id">
+            <div><label for="amount">Tutar (TL)</label><input id="amount" name="Amount" type="number" min="0.01" max="@remaining" step="0.01" value="@remaining" required></div>
+            <div><label for="method">Yöntem</label><select id="method" name="PaymentMethod"><option value="Cash">Nakit</option><option value="Credit Card">Kredi kartı</option><option value="Bank Transfer">Havale</option><option value="Insurance">Sigorta</option></select></div>
+            <div><label for="ref">İşlem no</label><input id="ref" name="TransactionId" maxlength="100"></div>
+            <button>Ödemeyi kaydet</button>
+        </form>
+    }
+</section>

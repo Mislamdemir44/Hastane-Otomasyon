@@ -1,0 +1,31 @@
+@model List<Doctor>
+@{ ViewData["Title"] = "Doktorlar"; }
+<div class="head">
+    <h1>Doktorlar</h1>
+    @if (User.IsInRole(AppRoles.Admin))
+    {
+        <a class="button" asp-action="Create">Doktor ekle</a>
+    }
+</div>
+<form method="get" class="panel inline">
+    <div><label for="q">Ad veya sicil no</label><input id="q" name="q" value="@ViewBag.Query" type="search"></div>
+    <button class="second">Ara</button>
+</form>
+<section class="panel">
+    @if (Model.Count == 0)
+    {
+        <p class="soft">Doktor bulunamadı.</p>
+    }
+    <table>
+        <thead><tr><th>Doktor</th><th>Departman</th><th>Uzmanlık</th><th class="num">Muayene ücreti</th></tr></thead>
+        <tbody>
+        @foreach (var d in Model)
+        {
+            <tr>
+                <td><a asp-action="Details" asp-route-id="@d.Id">@Tr.Name(d)</a> @if (!d.IsAvailableForAppointment) { <span class="state bad">Randevuya kapalı</span> }</td>
+                <td>@d.Department.Name</td><td>@d.Specialty.Name</td><td class="num">@Tr.Money(d.ConsultationFee)</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</section>

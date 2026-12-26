@@ -1,0 +1,15 @@
+@model List<Department>
+@{ ViewData["Title"] = "Tanımlar"; }
+<div class="head"><h1>Tanımlar</h1></div>
+<div class="cols">
+    <section class="panel">
+        <h2>Departmanlar</h2>
+        <table>@foreach (var d in Model) { <tr><td>@d.Name</td><td class="num">@d.Doctors.Count doktor</td></tr> }</table>
+        <form asp-action="AddDepartment" method="post" class="inline"><div><label for="dep">Yeni departman</label><input id="dep" name="name" maxlength="100" required></div><button class="second">Ekle</button></form>
+    </section>
+    <section class="panel">
+        <h2>Uzmanlıklar</h2>
+        <table>@foreach (Specialty s in ViewBag.Specialties) { <tr><td>@s.Name</td></tr> }</table>
+        <form asp-action="AddSpecialty" method="post" class="inline"><div><label for="spec">Yeni uzmanlık</label><input id="spec" name="name" maxlength="100" required></div><button class="second">Ekle</button></form>
+    </section>
+</div>

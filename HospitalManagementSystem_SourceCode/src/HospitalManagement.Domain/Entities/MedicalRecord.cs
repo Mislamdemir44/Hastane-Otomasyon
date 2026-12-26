@@ -12,7 +12,6 @@ namespace HospitalManagement.Domain.Entities
         public string ChiefComplaint { get; set; }
         public string Diagnosis { get; set; }
         public string Treatment { get; set; }
-        public string Prescription { get; set; }
         public string Notes { get; set; }
         public DateTime? FollowUpDate { get; set; }
         

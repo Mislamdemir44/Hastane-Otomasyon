@@ -1,0 +1,20 @@
+@model List<Prescription>
+@{ ViewData["Title"] = "Reçeteler"; }
+<div class="head">
+    <div><h1>Reçeteler</h1></div>
+</div>
+<section class="panel">
+    @if (Model.Count == 0)
+    {
+        <p class="soft">Henüz reçete yok. Doktorlar reçeteyi muayene kaydından yazar.</p>
+    }
+    <table>
+        <thead><tr><th>Tarih</th><th>Hasta</th><th>Doktor</th><th>İlaç</th><th>Durum</th></tr></thead>
+        <tbody>
+        @foreach (var p in Model)
+        {
+            <tr><td><a asp-action="Details" asp-route-id="@p.Id">@Tr.Date(p.PrescriptionDate)</a></td><td>@Tr.Name(p.Patient)</td><td>@Tr.Name(p.Doctor)</td><td>@p.PrescriptionItems.Count</td><td><partial name="_State" model="p.Status" /></td></tr>
+        }
+        </tbody>
+    </table>
+</section>

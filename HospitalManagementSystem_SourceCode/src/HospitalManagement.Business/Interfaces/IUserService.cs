@@ -15,6 +15,7 @@ namespace HospitalManagement.Business.Interfaces
         Task<bool> UpdateUserAsync(User user);
         Task<bool> DeleteUserAsync(Guid id);
         Task<bool> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword);
+        Task<bool> ResetPasswordAsync(Guid userId, string newPassword);
         Task<bool> AssignRoleAsync(Guid userId, string roleName);
         Task<bool> RemoveRoleAsync(Guid userId, string roleName);
         Task<IEnumerable<string>> GetUserRolesAsync(Guid userId);

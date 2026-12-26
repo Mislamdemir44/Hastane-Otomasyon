@@ -1,0 +1,67 @@
+@model MedicalRecord
+@{
+    ViewData["Title"] = "Muayene kaydı";
+    var isOwn = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == Model.Doctor.UserId.ToString();
+}
+<div class="head">
+    <div><h1>@Tr.Name(Model.Patient)</h1><span class="soft">@Tr.LongDate(Model.VisitDate), @Tr.Name(Model.Doctor)</span></div>
+    @if (isOwn)
+    {
+        <a class="button second" asp-action="Edit" asp-route-id="@Model.Id">Düzenle</a>
+    }
+</div>
+<section class="panel">
+    <dl>
+        <dt>Şikâyet</dt><dd>@Model.ChiefComplaint</dd>
+        <dt>Tanı</dt><dd>@Model.Diagnosis</dd>
+        <dt>Tedavi</dt><dd>@Model.Treatment</dd>
+        <dt>Notlar</dt><dd>@Model.Notes</dd>
+        <dt>Kontrol</dt><dd>@(Tr.Date(Model.FollowUpDate) ?? "Belirlenmedi")</dd>
+    </dl>
+</section>
+<div class="cols">
+    <section class="panel">
+        <h2>Reçeteler</h2>
+        @if (Model.Prescriptions.Count == 0)
+        {
+            <p class="soft">Reçete yok.</p>
+        }
+        <table>
+            @foreach (var p in Model.Prescriptions)
+            {
+                <tr><td><a asp-controller="Prescription" asp-action="Details" asp-route-id="@p.Id">@Tr.Date(p.PrescriptionDate), @p.PrescriptionItems.Count ilaç</a></td><td><partial name="_State" model="p.Status" /></td></tr>
+            }
+        </table>
+        @if (isOwn)
+        {
+            <form asp-controller="Prescription" asp-action="Create" method="post"><input type="hidden" name="medicalRecordId" value="@Model.Id"><button class="second">Reçete yaz</button></form>
+        }
+    </section>
+    <section class="panel">
+        <h2>Laboratuvar istekleri</h2>
+        @if (Model.LabTestRequests.Count == 0)
+        {
+            <p class="soft">Test isteği yok.</p>
+        }
+        <table>
+            @foreach (var r in Model.LabTestRequests)
+            {
+                <tr><td><a asp-controller="LabTest" asp-action="RequestDetails" asp-route-id="@r.Id">@Tr.Date(r.RequestDate), @r.LabTestRequestItems.Count test</a></td><td><partial name="_State" model="r.Status" /></td></tr>
+            }
+        </table>
+        @if (isOwn)
+        {
+            <form asp-controller="LabTest" asp-action="CreateRequest" method="post">
+                <input type="hidden" name="medicalRecordId" value="@Model.Id">
+                @foreach (LabTest t in ViewBag.LabTests)
+                {
+                    <label class="check"><input type="checkbox" name="testIds" value="@t.Id"> @t.Name</label>
+                }
+                <div class="inline">
+                    <div><label for="priority">Öncelik</label><select id="priority" name="priority"><option value="Routine">Rutin</option><option value="Urgent">Acil</option><option value="STAT">Çok acil</option></select></div>
+                    <button class="second">Test iste</button>
+                </div>
+            </form>
+        }
+    </section>
+</div>

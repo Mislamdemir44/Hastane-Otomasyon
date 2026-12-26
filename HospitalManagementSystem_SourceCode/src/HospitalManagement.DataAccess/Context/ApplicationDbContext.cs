@@ -34,6 +34,11 @@ namespace HospitalManagement.DataAccess.Context
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
 
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            configurationBuilder.Properties<decimal>().HavePrecision(18, 2);
+        }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -141,6 +146,12 @@ namespace HospitalManagement.DataAccess.Context
             modelBuilder.Entity<Appointment>()
                 .HasIndex(a => new { a.PatientId, a.DoctorId, a.AppointmentDate });
 
+            // Two people booking the same slot at the same moment: the database accepts only one
+            modelBuilder.Entity<Appointment>()
+                .HasIndex(a => new { a.DoctorId, a.AppointmentDate, a.StartTime })
+                .IsUnique()
+                .HasFilter("\"Status\" <> 'Cancelled'");
+
             // Configure MedicalRecord entity
             modelBuilder.Entity<MedicalRecord>()
                 .HasOne(mr => mr.Patient)
@@ -238,6 +249,10 @@ namespace HospitalManagement.DataAccess.Context
                 .HasIndex(i => i.InvoiceNumber)
                 .IsUnique();
 
+            // Two payments or two hand-outs at the same moment: the second one is refused, not lost
+            modelBuilder.Entity<Invoice>().Property<uint>("Version").IsRowVersion();
+            modelBuilder.Entity<Medication>().Property<uint>("Version").IsRowVersion();
+
             // Configure InvoiceItem entity
             modelBuilder.Entity<InvoiceItem>()
                 .HasOne(ii => ii.Invoice)
@@ -270,22 +285,22 @@ namespace HospitalManagement.DataAccess.Context
 
             // Add check constraints
             modelBuilder.Entity<Appointment>()
-                .HasCheckConstraint("CK_Appointment_EndTime_GT_StartTime", "\"EndTime\" > \"StartTime\"");
+                .ToTable(t => t.HasCheckConstraint("CK_Appointment_EndTime_GT_StartTime", "\"EndTime\" > \"StartTime\""));
 
             modelBuilder.Entity<DoctorSchedule>()
-                .HasCheckConstraint("CK_DoctorSchedule_EndTime_GT_StartTime", "\"EndTime\" > \"StartTime\"");
+                .ToTable(t => t.HasCheckConstraint("CK_DoctorSchedule_EndTime_GT_StartTime", "\"EndTime\" > \"StartTime\""));
 
             modelBuilder.Entity<DoctorLeave>()
-                .HasCheckConstraint("CK_DoctorLeave_EndDate_GTE_StartDate", "\"EndDate\" >= \"StartDate\"");
+                .ToTable(t => t.HasCheckConstraint("CK_DoctorLeave_EndDate_GTE_StartDate", "\"EndDate\" >= \"StartDate\""));
 
             modelBuilder.Entity<Invoice>()
-                .HasCheckConstraint("CK_Invoice_TotalAmount_GTE_Zero", "\"TotalAmount\" >= 0");
+                .ToTable(t => t.HasCheckConstraint("CK_Invoice_TotalAmount_GTE_Zero", "\"TotalAmount\" >= 0"));
 
             modelBuilder.Entity<Invoice>()
-                .HasCheckConstraint("CK_Invoice_PaidAmount_GTE_Zero", "\"PaidAmount\" >= 0");
+                .ToTable(t => t.HasCheckConstraint("CK_Invoice_PaidAmount_GTE_Zero", "\"PaidAmount\" >= 0"));
 
             modelBuilder.Entity<Payment>()
-                .HasCheckConstraint("CK_Payment_Amount_GT_Zero", "\"Amount\" > 0");
+                .ToTable(t => t.HasCheckConstraint("CK_Payment_Amount_GT_Zero", "\"Amount\" > 0"));
         }
     }
 }

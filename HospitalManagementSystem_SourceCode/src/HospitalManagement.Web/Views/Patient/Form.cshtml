@@ -1,0 +1,83 @@
+@model PatientInput
+@{
+    var isNew = Model.Id == Guid.Empty;
+    ViewData["Title"] = isNew ? "Yeni hasta" : "Hasta düzenle";
+}
+<div class="head"><h1>@ViewData["Title"]</h1></div>
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="" method="post" class="panel">
+    <div asp-validation-summary="ModelOnly"></div>
+    <input type="hidden" asp-for="Id">
+    <div class="fields">
+        <div>
+            <label asp-for="IdentityNumber"></label>
+            <input asp-for="IdentityNumber" inputmode="numeric" maxlength="11">
+            <span asp-validation-for="IdentityNumber"></span>
+        </div>
+        <div>
+            <label asp-for="FirstName"></label>
+            <input asp-for="FirstName">
+            <span asp-validation-for="FirstName"></span>
+        </div>
+        <div>
+            <label asp-for="LastName"></label>
+            <input asp-for="LastName">
+            <span asp-validation-for="LastName"></span>
+        </div>
+        <div>
+            <label asp-for="DateOfBirth"></label>
+            <input asp-for="DateOfBirth">
+            <span asp-validation-for="DateOfBirth"></span>
+        </div>
+        <div>
+            <label asp-for="Gender"></label>
+            <select asp-for="Gender"><option value="">Seçin</option><option value="Female">Kadın</option><option value="Male">Erkek</option><option value="Other">Diğer</option></select>
+            <span asp-validation-for="Gender"></span>
+        </div>
+        <div>
+            <label asp-for="BloodType"></label>
+            <select asp-for="BloodType"><option value="">Bilinmiyor</option><option>A Rh+</option><option>A Rh-</option><option>B Rh+</option><option>B Rh-</option><option>AB Rh+</option><option>AB Rh-</option><option>0 Rh+</option><option>0 Rh-</option></select>
+            <span asp-validation-for="BloodType"></span>
+        </div>
+        <div>
+            <label asp-for="PhoneNumber"></label>
+            <input asp-for="PhoneNumber" type="tel">
+            <span asp-validation-for="PhoneNumber"></span>
+        </div>
+        <div>
+            <label asp-for="Email"></label>
+            <input asp-for="Email">
+            <span asp-validation-for="Email"></span>
+        </div>
+        <div>
+            <label asp-for="City"></label>
+            <input asp-for="City">
+            <span asp-validation-for="City"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Address"></label>
+            <input asp-for="Address">
+            <span asp-validation-for="Address"></span>
+        </div>
+        <div>
+            <label asp-for="EmergencyContactName"></label>
+            <input asp-for="EmergencyContactName">
+            <span asp-validation-for="EmergencyContactName"></span>
+        </div>
+        <div>
+            <label asp-for="EmergencyContactPhone"></label>
+            <input asp-for="EmergencyContactPhone" type="tel">
+            <span asp-validation-for="EmergencyContactPhone"></span>
+        </div>
+        <div>
+            <label asp-for="InsuranceProvider"></label>
+            <input asp-for="InsuranceProvider">
+            <span asp-validation-for="InsuranceProvider"></span>
+        </div>
+        <div>
+            <label asp-for="InsuranceNumber"></label>
+            <input asp-for="InsuranceNumber">
+            <span asp-validation-for="InsuranceNumber"></span>
+        </div>
+    </div>
+    <button>Kaydet</button>
+</form>

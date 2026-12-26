@@ -19,7 +19,8 @@ namespace HospitalManagement.Business.Interfaces
         Task<bool> UpdateAppointmentAsync(Appointment appointment);
         Task<bool> CancelAppointmentAsync(Guid id);
         Task<bool> CompleteAppointmentAsync(Guid id);
-        Task<bool> IsTimeSlotAvailableAsync(Guid doctorId, DateTime date, TimeSpan startTime, TimeSpan endTime);
+        Task<bool> MarkNoShowAsync(Guid id);
+        Task<bool> IsTimeSlotAvailableAsync(Guid doctorId, DateTime date, TimeSpan startTime, TimeSpan endTime, Guid? excludeAppointmentId = null);
         Task<IEnumerable<TimeSpan>> GetAvailableTimeSlotsAsync(Guid doctorId, DateTime date);
     }
 }

@@ -1,0 +1,15 @@
+@model List<Invoice>
+@{ ViewData["Title"] = "Gelir raporu"; }
+<div class="head"><h1>Gelir raporu</h1><a class="button second" asp-action="Index">Faturalar</a></div>
+<form method="get" class="panel inline">
+    <div><label for="from">Başlangıç</label><input id="from" name="from" type="date" value="@Tr.Iso(ViewBag.From)"></div>
+    <div><label for="to">Bitiş</label><input id="to" name="to" type="date" value="@Tr.Iso(ViewBag.To)"></div>
+    <button class="second">Göster</button>
+</form>
+<section class="panel">
+    <table>
+        <tr><td>Bu tarihlerde alınan ödemeler</td><td class="num"><strong>@Tr.Money(ViewBag.Revenue)</strong></td></tr>
+        <tr><td>Bu tarihlerde kesilen faturalar (@Model.Count adet)</td><td class="num">@Tr.Money(Model.Sum(i => i.TotalAmount))</td></tr>
+        <tr><td>Bu faturalardan kalan borç</td><td class="num">@Tr.Money(Model.Sum(i => i.TotalAmount - i.PaidAmount))</td></tr>
+    </table>
+</section>

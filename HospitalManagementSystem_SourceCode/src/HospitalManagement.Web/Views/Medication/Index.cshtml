@@ -1,0 +1,18 @@
+@model List<Medication>
+@{ ViewData["Title"] = "İlaçlar"; var canEdit = User.IsInAny(AppRoles.Pharmacy); }
+<div class="head"><h1>İlaçlar</h1>@if (canEdit) { <a class="button" asp-action="Create">İlaç ekle</a> }</div>
+<section class="panel">
+    <table>
+        <thead><tr><th>İlaç</th><th>Şekli</th><th class="num">Fiyat</th><th class="num">Stok</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var m in Model)
+        {
+            <tr>
+                <td>@m.Name @m.Strength @if (!m.IsActive) { <span class="state bad">Kullanım dışı</span> }</td><td>@m.DosageForm</td><td class="num">@Tr.Money(m.UnitPrice)</td>
+                <td class="num">@if (m.StockQuantity <= 10) { <span class="state wait">Az kaldı</span> } @m.StockQuantity</td>
+                <td>@if (canEdit) { <a asp-action="Edit" asp-route-id="@m.Id">Düzenle</a> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</section>

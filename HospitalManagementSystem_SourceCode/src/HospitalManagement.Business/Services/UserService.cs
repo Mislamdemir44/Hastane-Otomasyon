@@ -139,7 +139,7 @@ namespace HospitalManagement.Business.Services
             }
 
             // Verify current password
-            if (user.PasswordHash != HashPassword(currentPassword))
+            if (!VerifyPassword(currentPassword, user.PasswordHash))
             {
                 return false;
             }
@@ -232,7 +232,7 @@ namespace HospitalManagement.Business.Services
                 return false;
             }
 
-            if (user.PasswordHash != HashPassword(password))
+            if (!VerifyPassword(password, user.PasswordHash))
             {
                 return false;
             }
@@ -245,13 +245,41 @@ namespace HospitalManagement.Business.Services
             return true;
         }
 
-        private string HashPassword(string password)
+        public async Task<bool> ResetPasswordAsync(Guid userId, string newPassword)
         {
-            using (var sha256 = SHA256.Create())
+            var user = await _userRepository.GetByIdAsync(userId);
+            if (user == null)
             {
-                var hashedBytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
-                return BitConverter.ToString(hashedBytes).Replace("-", "").ToLower();
+                return false;
             }
+
+            user.PasswordHash = HashPassword(newPassword);
+            user.UpdatedAt = DateTime.UtcNow;
+            await _unitOfWork.SaveChangesAsync();
+            return true;
+        }
+
+        private const int Iterations = 210_000;
+
+        // Stored as "iterations.salt.hash"
+        private static string HashPassword(string password)
+        {
+            var salt = RandomNumberGenerator.GetBytes(16);
+            var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA512, 32);
+            return $"{Iterations}.{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
+        }
+
+        private static bool VerifyPassword(string password, string stored)
+        {
+            var parts = (stored ?? "").Split('.');
+            if (parts.Length != 3 || !int.TryParse(parts[0], out var iterations))
+            {
+                return false;
+            }
+
+            var expected = Convert.FromBase64String(parts[2]);
+            var actual = Rfc2898DeriveBytes.Pbkdf2(password, Convert.FromBase64String(parts[1]), iterations, HashAlgorithmName.SHA512, expected.Length);
+            return CryptographicOperations.FixedTimeEquals(actual, expected);
         }
     }
 }

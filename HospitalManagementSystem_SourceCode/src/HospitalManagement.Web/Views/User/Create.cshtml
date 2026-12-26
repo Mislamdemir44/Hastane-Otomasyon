@@ -1,0 +1,47 @@
+@model UserInput
+@{ ViewData["Title"] = "Yeni kullanıcı"; }
+<div class="head">
+    <div><h1>Yeni kullanıcı</h1></div>
+</div>
+<form asp-action="Create" method="post" class="panel">
+    <div asp-validation-summary="ModelOnly"></div>
+    <div class="fields">
+        <div>
+            <label asp-for="FirstName"></label>
+            <input asp-for="FirstName">
+            <span asp-validation-for="FirstName"></span>
+        </div>
+        <div>
+            <label asp-for="LastName"></label>
+            <input asp-for="LastName">
+            <span asp-validation-for="LastName"></span>
+        </div>
+        <div>
+            <label asp-for="UserName"></label>
+            <input asp-for="UserName" autocomplete="off">
+            <span asp-validation-for="UserName"></span>
+        </div>
+        <div>
+            <label asp-for="Email"></label>
+            <input asp-for="Email">
+            <span asp-validation-for="Email"></span>
+        </div>
+        <div>
+            <label asp-for="Role"></label>
+            <select asp-for="Role">
+                <option value="">Seçin</option>
+                @foreach (var r in AppRoles.All)
+                {
+                    <option value="@r">@Tr.Text(r)</option>
+                }
+            </select>
+            <span asp-validation-for="Role"></span>
+        </div>
+        <div>
+            <label asp-for="Password"></label>
+            <input asp-for="Password" autocomplete="new-password">
+            <span asp-validation-for="Password"></span>
+        </div>
+    </div>
+    <button>Kaydet</button>
+</form>

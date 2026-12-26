@@ -1,0 +1,84 @@
+@model Doctor
+@{
+    ViewData["Title"] = Tr.Name(Model);
+    var isAdmin = User.IsInRole(AppRoles.Admin);
+    var isSelf = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == Model.UserId.ToString();
+}
+<div class="head">
+    <div><h1>@Tr.Name(Model)</h1><span class="soft">@Model.Department.Name, @Model.Specialty.Name</span></div>
+    @if (isAdmin)
+    {
+        <a class="button second" asp-action="Edit" asp-route-id="@Model.Id">Düzenle</a>
+    }
+</div>
+<section class="panel">
+    <dl>
+        <dt>Sicil no</dt><dd>@Model.LicenseNumber</dd>
+        <dt>Muayene ücreti</dt><dd>@Tr.Money(Model.ConsultationFee)</dd>
+        <dt>Randevu</dt><dd>@(Model.IsAvailableForAppointment ? "Açık" : "Kapalı")</dd>
+        <dt>Eğitim</dt><dd>@Model.Education</dd>
+        <dt>Tanıtım</dt><dd>@Model.Biography</dd>
+    </dl>
+</section>
+<section class="panel">
+    <h2>Çalışma saatleri</h2>
+    <table>
+        <thead><tr><th>Gün</th><th>Saat</th><th>En fazla randevu</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.DoctorSchedules.OrderBy(s => (s.DayOfWeek + 6) % 7))
+        {
+            <tr>
+                <td>@Tr.Days[s.DayOfWeek]</td><td>@Tr.Time(s.StartTime) - @Tr.Time(s.EndTime)</td><td>@s.MaxAppointments</td>
+                <td>@if (isAdmin) { <form asp-action="DeleteSchedule" method="post"><input type="hidden" name="id" value="@s.Id"><input type="hidden" name="doctorId" value="@Model.Id"><button class="link bad">Kaldır</button></form> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    @if (isAdmin)
+    {
+        <form asp-action="SaveSchedule" method="post" class="inline">
+            <input type="hidden" name="DoctorId" value="@Model.Id">
+            <div><label for="day">Gün</label><select id="day" name="DayOfWeek">@for (var i = 1; i <= 7; i++) { <option value="@(i % 7)">@Tr.Days[i % 7]</option> }</select></div>
+            <div><label for="start">Başlangıç</label><input id="start" name="StartTime" type="time" value="09:00" required></div>
+            <div><label for="end">Bitiş</label><input id="end" name="EndTime" type="time" value="17:00" required></div>
+            <div><label for="max">En fazla randevu</label><input id="max" name="MaxAppointments" type="number" min="1" max="100" value="16" required></div>
+            <button class="second">Günü kaydet</button>
+        </form>
+    }
+</section>
+<section class="panel">
+    <h2>İzinler</h2>
+    @if (Model.DoctorLeaves.Count == 0)
+    {
+        <p class="soft">İzin kaydı yok.</p>
+    }
+    <table>
+        @foreach (var l in Model.DoctorLeaves.OrderByDescending(l => l.StartDate))
+        {
+            <tr>
+                <td>@Tr.Date(l.StartDate) - @Tr.Date(l.EndDate)</td>
+                <td>@if (isAdmin || isSelf) { @l.Reason }</td>
+                <td><partial name="_State" model="l.Status" /></td>
+                <td>
+                    @if (isAdmin && l.Status == "Pending")
+                    {
+                        <form asp-action="DecideLeave" method="post" class="actions">
+                            <input type="hidden" name="id" value="@l.Id"><input type="hidden" name="doctorId" value="@Model.Id">
+                            <button name="approve" value="true" class="link">Onayla</button><button name="approve" value="false" class="link bad">Reddet</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+    </table>
+    @if (isAdmin || isSelf)
+    {
+        <form asp-action="RequestLeave" method="post" class="inline">
+            <input type="hidden" name="DoctorId" value="@Model.Id">
+            <div><label for="from">Başlangıç</label><input id="from" name="StartDate" type="date" required></div>
+            <div><label for="to">Bitiş</label><input id="to" name="EndDate" type="date" required></div>
+            <div><label for="reason">Neden</label><input id="reason" name="Reason" maxlength="500" required></div>
+            <button class="second">İzin iste</button>
+        </form>
+    }
+</section>

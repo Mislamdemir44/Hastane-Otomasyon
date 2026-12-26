@@ -57,8 +57,7 @@ namespace HospitalManagement.Business.Services
 
             searchTerm = searchTerm.ToLower();
             return await _patientRepository.FindAsync(p =>
-                p.FirstName.ToLower().Contains(searchTerm) ||
-                p.LastName.ToLower().Contains(searchTerm) ||
+                (p.FirstName + " " + p.LastName).ToLower().Contains(searchTerm) ||
                 p.IdentityNumber.Contains(searchTerm) ||
                 p.PhoneNumber.Contains(searchTerm) ||
                 p.Email.ToLower().Contains(searchTerm));

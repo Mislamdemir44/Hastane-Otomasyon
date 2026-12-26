@@ -1,0 +1,19 @@
+@model List<User>
+@{ ViewData["Title"] = "Kullanıcılar"; }
+<div class="head"><h1>Kullanıcılar</h1><a class="button" asp-action="Create">Kullanıcı ekle</a></div>
+<section class="panel">
+    <table>
+        <thead><tr><th>Ad soyad</th><th>Kullanıcı adı</th><th>Görev</th><th>Yeni parola ver</th><th>Hesap</th></tr></thead>
+        <tbody>
+        @foreach (var u in Model)
+        {
+            <tr>
+                <td>@Tr.Name(u) @if (!u.IsActive) { <span class="state bad">Kapalı</span> }</td><td>@u.UserName</td>
+                <td>@string.Join(", ", u.UserRoles.Select(r => Tr.Text(r.Role.Name)))</td>
+                <td><form asp-action="ResetPassword" method="post" class="inline"><input type="hidden" name="id" value="@u.Id"><div><input type="password" name="password" minlength="10" maxlength="100" autocomplete="new-password" aria-label="@Tr.Name(u) için yeni parola" required></div><button class="link">Kaydet</button></form></td>
+                <td><form asp-action="SetActive" method="post"><input type="hidden" name="id" value="@u.Id"><input type="hidden" name="active" value="@(u.IsActive ? "false" : "true")"><button class="link @(u.IsActive ? "bad" : "")">@(u.IsActive ? "Kapat" : "Aç")</button></form></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</section>

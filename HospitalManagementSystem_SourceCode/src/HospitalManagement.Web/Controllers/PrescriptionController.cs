@@ -1,300 +1,82 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using HospitalManagement.Business.Interfaces;
+using HospitalManagement.DataAccess.Interfaces;
 using HospitalManagement.Domain.Entities;
-using HospitalManagement.Web.ViewModels;
+using HospitalManagement.Web.Infrastructure;
+using HospitalManagement.Web.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace HospitalManagement.Web.Controllers
 {
-    public class PrescriptionController : Controller
+    [Authorize(Roles = AppRoles.Medical)]
+    public class PrescriptionController(IPrescriptionService prescriptions, IMedicalRecordService records, IGenericRepository<Medication> medications) : AppController
     {
-        private readonly IPrescriptionService _prescriptionService;
-        private readonly IPatientService _patientService;
-        private readonly IDoctorService _doctorService;
-        private readonly IMedicalRecordService _medicalRecordService;
+        public async Task<IActionResult> Index() =>
+            View((await prescriptions.GetAllPrescriptionsAsync()).OrderByDescending(p => p.PrescriptionDate).ToList());
 
-        public PrescriptionController(
-            IPrescriptionService prescriptionService,
-            IPatientService patientService,
-            IDoctorService doctorService,
-            IMedicalRecordService medicalRecordService)
-        {
-            _prescriptionService = prescriptionService;
-            _patientService = patientService;
-            _doctorService = doctorService;
-            _medicalRecordService = medicalRecordService;
-        }
-
-        // GET: Prescription
-        public async Task<IActionResult> Index()
-        {
-            var prescriptions = await _prescriptionService.GetAllPrescriptionsAsync();
-            return View(prescriptions);
-        }
-
-        // GET: Prescription/Details/5
         public async Task<IActionResult> Details(Guid id)
         {
-            var prescription = await _prescriptionService.GetPrescriptionByIdAsync(id);
-            if (prescription == null)
-            {
-                return NotFound();
-            }
-
-            return View(prescription);
+            var prescription = await prescriptions.GetPrescriptionByIdAsync(id);
+            ViewBag.Medications = (await medications.FindAsync(m => m.IsActive)).OrderBy(m => m.Name)
+                .Select(m => new SelectListItem($"{m.Name} {m.Strength} (stok {m.StockQuantity})", m.Id.ToString())).ToList();
+            return prescription == null ? NotFound() : View(prescription);
         }
 
-        // GET: Prescription/Create
-        public async Task<IActionResult> Create(Guid medicalRecordId)
+        [HttpPost, Authorize(Roles = AppRoles.Doctor)]
+        public async Task<IActionResult> Create(Guid medicalRecordId, string notes)
         {
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(medicalRecordId);
-            if (medicalRecord == null)
-            {
+            var record = await records.GetMedicalRecordByIdAsync(medicalRecordId);
+            if (record == null)
                 return NotFound();
-            }
+            if (record.Doctor.UserId != UserId)
+                return Forbid();
 
-            var patient = await _patientService.GetPatientByIdAsync(medicalRecord.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(medicalRecord.DoctorId);
-
-            var prescriptionViewModel = new PrescriptionViewModel
-            {
-                PatientId = medicalRecord.PatientId,
-                DoctorId = medicalRecord.DoctorId,
-                MedicalRecordId = medicalRecordId,
-                PrescriptionDate = DateTime.UtcNow
-            };
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.MedicalRecord = medicalRecord;
-
-            return View(prescriptionViewModel);
+            var prescription = new Prescription { MedicalRecordId = medicalRecordId, PrescriptionDate = DateTime.Now, Notes = notes };
+            await prescriptions.CreatePrescriptionAsync(prescription);
+            Report(true, "Reçete açıldı. Şimdi ilaçları ekleyin.", null);
+            return RedirectToAction(nameof(Details), new { id = prescription.Id });
         }
 
-        // POST: Prescription/Create
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(PrescriptionViewModel prescriptionViewModel)
+        [HttpPost, Authorize(Roles = AppRoles.Doctor)]
+        public async Task<IActionResult> AddItem(PrescriptionItemInput input)
         {
-            if (ModelState.IsValid)
-            {
-                var prescription = new Prescription
-                {
-                    PatientId = prescriptionViewModel.PatientId,
-                    DoctorId = prescriptionViewModel.DoctorId,
-                    MedicalRecordId = prescriptionViewModel.MedicalRecordId,
-                    PrescriptionDate = prescriptionViewModel.PrescriptionDate,
-                    Status = "Active",
-                    Notes = prescriptionViewModel.Notes
-                };
-
-                var result = await _prescriptionService.CreatePrescriptionAsync(prescription);
-                if (result)
-                {
-                    return RedirectToAction(nameof(AddItems), new { id = prescription.Id });
-                }
-                
-                ModelState.AddModelError("", "Failed to create prescription.");
-            }
-            
-            var patient = await _patientService.GetPatientByIdAsync(prescriptionViewModel.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(prescriptionViewModel.DoctorId);
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(prescriptionViewModel.MedicalRecordId);
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.MedicalRecord = medicalRecord;
-            
-            return View(prescriptionViewModel);
-        }
-
-        // GET: Prescription/Edit/5
-        public async Task<IActionResult> Edit(Guid id)
-        {
-            var prescription = await _prescriptionService.GetPrescriptionByIdAsync(id);
-            if (prescription == null)
-            {
-                return NotFound();
-            }
-
-            var patient = await _patientService.GetPatientByIdAsync(prescription.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(prescription.DoctorId);
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(prescription.MedicalRecordId);
-
-            var prescriptionViewModel = new PrescriptionViewModel
-            {
-                Id = prescription.Id,
-                PatientId = prescription.PatientId,
-                DoctorId = prescription.DoctorId,
-                MedicalRecordId = prescription.MedicalRecordId,
-                PrescriptionDate = prescription.PrescriptionDate,
-                Status = prescription.Status,
-                Notes = prescription.Notes
-            };
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.MedicalRecord = medicalRecord;
-
-            return View(prescriptionViewModel);
-        }
-
-        // POST: Prescription/Edit/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(Guid id, PrescriptionViewModel prescriptionViewModel)
-        {
-            if (id != prescriptionViewModel.Id)
-            {
-                return NotFound();
-            }
+            if (!await IsOwnAsync(input.PrescriptionId))
+                return Forbid();
 
             if (ModelState.IsValid)
-            {
-                var prescription = new Prescription
+                Report(await prescriptions.AddPrescriptionItemAsync(new PrescriptionItem
                 {
-                    Id = prescriptionViewModel.Id,
-                    PatientId = prescriptionViewModel.PatientId,
-                    DoctorId = prescriptionViewModel.DoctorId,
-                    MedicalRecordId = prescriptionViewModel.MedicalRecordId,
-                    PrescriptionDate = prescriptionViewModel.PrescriptionDate,
-                    Status = prescriptionViewModel.Status,
-                    Notes = prescriptionViewModel.Notes
-                };
-
-                var result = await _prescriptionService.UpdatePrescriptionAsync(prescription);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Details), new { id = prescription.Id });
-                }
-                
-                ModelState.AddModelError("", "Failed to update prescription.");
-            }
-            
-            var patient = await _patientService.GetPatientByIdAsync(prescriptionViewModel.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(prescriptionViewModel.DoctorId);
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(prescriptionViewModel.MedicalRecordId);
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.MedicalRecord = medicalRecord;
-            
-            return View(prescriptionViewModel);
+                    PrescriptionId = input.PrescriptionId, MedicationId = input.MedicationId, Dosage = input.Dosage, Frequency = input.Frequency,
+                    Duration = input.Duration, Quantity = input.Quantity, Instructions = input.Instructions
+                }), "İlaç eklendi.", "İlaç eklenemedi. Bir ilaç seçin; teslim edilmiş reçete değiştirilemez.");
+            else
+                Report(false, null, FirstError());
+            return RedirectToAction(nameof(Details), new { id = input.PrescriptionId });
         }
 
-        // GET: Prescription/Delete/5
-        public async Task<IActionResult> Delete(Guid id)
+        [HttpPost, Authorize(Roles = AppRoles.Doctor)]
+        public async Task<IActionResult> RemoveItem(Guid id, Guid prescriptionId)
         {
-            var prescription = await _prescriptionService.GetPrescriptionByIdAsync(id);
-            if (prescription == null)
-            {
+            var prescription = await prescriptions.GetPrescriptionByIdAsync(prescriptionId);
+            if (prescription == null || prescription.PrescriptionItems.All(i => i.Id != id))
                 return NotFound();
-            }
+            if (!await IsOwnAsync(prescriptionId))
+                return Forbid();
 
-            return View(prescription);
+            Report(await prescriptions.DeletePrescriptionItemAsync(id), "İlaç reçeteden çıkarıldı.", "Teslim edilmiş reçete değiştirilemez.");
+            return RedirectToAction(nameof(Details), new { id = prescriptionId });
         }
 
-        // POST: Prescription/Delete/5
-        [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(Guid id)
+        [HttpPost, Authorize(Roles = AppRoles.Pharmacy)]
+        public async Task<IActionResult> Fill(Guid id)
         {
-            await _prescriptionService.DeletePrescriptionAsync(id);
-            return RedirectToAction(nameof(Index));
-        }
-
-        // GET: Prescription/AddItems/5
-        public async Task<IActionResult> AddItems(Guid id)
-        {
-            var prescription = await _prescriptionService.GetPrescriptionByIdAsync(id);
-            if (prescription == null)
-            {
-                return NotFound();
-            }
-
-            ViewBag.Prescription = prescription;
-            return View();
-        }
-
-        // POST: Prescription/AddItem
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AddItem(PrescriptionItemViewModel itemViewModel)
-        {
-            if (ModelState.IsValid)
-            {
-                var item = new PrescriptionItem
-                {
-                    PrescriptionId = itemViewModel.PrescriptionId,
-                    MedicationId = itemViewModel.MedicationId,
-                    Dosage = itemViewModel.Dosage,
-                    Frequency = itemViewModel.Frequency,
-                    Duration = itemViewModel.Duration,
-                    Quantity = itemViewModel.Quantity,
-                    Instructions = itemViewModel.Instructions
-                };
-
-                var result = await _prescriptionService.AddPrescriptionItemAsync(item);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Details), new { id = itemViewModel.PrescriptionId });
-                }
-                
-                ModelState.AddModelError("", "Failed to add prescription item.");
-            }
-            
-            var prescription = await _prescriptionService.GetPrescriptionByIdAsync(itemViewModel.PrescriptionId);
-            ViewBag.Prescription = prescription;
-            
-            return View("AddItems", itemViewModel);
-        }
-
-        // POST: Prescription/MarkAsFilled/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> MarkAsFilled(Guid id)
-        {
-            await _prescriptionService.MarkPrescriptionAsFilledAsync(id);
+            Report(await prescriptions.MarkPrescriptionAsFilledAsync(id), "İlaçlar teslim edildi ve stoktan düşüldü.",
+                "Teslim edilemedi: reçete boş, daha önce teslim edilmiş veya stok yetersiz.");
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        // POST: Prescription/MarkAsExpired/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> MarkAsExpired(Guid id)
-        {
-            await _prescriptionService.MarkPrescriptionAsExpiredAsync(id);
-            return RedirectToAction(nameof(Details), new { id });
-        }
-
-        // GET: Prescription/ByPatient/5
-        public async Task<IActionResult> ByPatient(Guid id)
-        {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
-            {
-                return NotFound();
-            }
-
-            var prescriptions = await _prescriptionService.GetPrescriptionsByPatientAsync(id);
-            ViewBag.Patient = patient;
-            return View(prescriptions);
-        }
-
-        // GET: Prescription/ByDoctor/5
-        public async Task<IActionResult> ByDoctor(Guid id)
-        {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            var prescriptions = await _prescriptionService.GetPrescriptionsByDoctorAsync(id);
-            ViewBag.Doctor = doctor;
-            return View(prescriptions);
-        }
+        private async Task<bool> IsOwnAsync(Guid id) =>
+            (await prescriptions.GetPrescriptionByIdAsync(id))?.Doctor.UserId == UserId;
     }
 }

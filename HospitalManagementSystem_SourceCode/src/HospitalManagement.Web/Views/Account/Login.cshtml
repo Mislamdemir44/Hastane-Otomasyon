@@ -1,0 +1,22 @@
+@model LoginInput
+@{ ViewData["Title"] = "Giriş"; }
+<div class="narrow">
+<h1>Hastane Otomasyonu</h1>
+<p class="soft">Devam etmek için giriş yapın.</p>
+<form asp-action="Login" asp-route-returnUrl="@Context.Request.Query["returnUrl"]" method="post" class="panel">
+    <div asp-validation-summary="ModelOnly"></div>
+    <div class="fields">
+        <div>
+            <label asp-for="UserName"></label>
+            <input asp-for="UserName" autocomplete="username" autofocus>
+            <span asp-validation-for="UserName"></span>
+        </div>
+        <div>
+            <label asp-for="Password"></label>
+            <input asp-for="Password" autocomplete="current-password">
+            <span asp-validation-for="Password"></span>
+        </div>
+    </div>
+    <button>Giriş yap</button>
+</form>
+</div>

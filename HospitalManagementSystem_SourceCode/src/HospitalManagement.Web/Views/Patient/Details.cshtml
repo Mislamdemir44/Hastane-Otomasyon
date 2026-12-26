@@ -1,103 +1,80 @@
-@model HospitalManagement.Web.ViewModels.PatientViewModel
-
-@{
-    ViewData["Title"] = "Hasta Detayları";
-}
-
-<div class="container">
-    <div class="card">
-        <div class="card-header bg-primary text-white">
-            <h4 class="mb-0">Hasta Detayları</h4>
-        </div>
-        <div class="card-body">
-            <div class="row">
-                <div class="col-md-6">
-                    <h5 class="border-bottom pb-2">Kişisel Bilgiler</h5>
-                    <dl class="row">
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.IdentityNumber)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.IdentityNumber)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.FullName)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.FullName)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.DateOfBirth)</dt>
-                        <dd class="col-sm-8">@Model.DateOfBirth.ToString("dd.MM.yyyy") (@Model.Age yaşında)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.Gender)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.Gender)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.BloodType)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.BloodType)</dd>
-                    </dl>
-                </div>
-                <div class="col-md-6">
-                    <h5 class="border-bottom pb-2">İletişim Bilgileri</h5>
-                    <dl class="row">
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.PhoneNumber)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.PhoneNumber)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.Email)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.Email)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.Address)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.Address)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.City)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.City)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.Country)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.Country)</dd>
-                    </dl>
-                </div>
-            </div>
-
-            <div class="row mt-4">
-                <div class="col-md-6">
-                    <h5 class="border-bottom pb-2">Acil Durum Bilgileri</h5>
-                    <dl class="row">
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.EmergencyContactName)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.EmergencyContactName)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.EmergencyContactPhone)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.EmergencyContactPhone)</dd>
-                    </dl>
-                </div>
-                <div class="col-md-6">
-                    <h5 class="border-bottom pb-2">Sigorta Bilgileri</h5>
-                    <dl class="row">
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.InsuranceProvider)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.InsuranceProvider)</dd>
-
-                        <dt class="col-sm-4">@Html.DisplayNameFor(model => model.InsuranceNumber)</dt>
-                        <dd class="col-sm-8">@Html.DisplayFor(model => model.InsuranceNumber)</dd>
-                    </dl>
-                </div>
-            </div>
-        </div>
-        <div class="card-footer">
-            <div class="btn-group">
-                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">
-                    <i class="fas fa-edit"></i> Düzenle
-                </a>
-                <a asp-action="MedicalRecords" asp-route-id="@Model.Id" class="btn btn-info">
-                    <i class="fas fa-notes-medical"></i> Tıbbi Kayıtlar
-                </a>
-                <a asp-action="Appointments" asp-route-id="@Model.Id" class="btn btn-success">
-                    <i class="fas fa-calendar-check"></i> Randevular
-                </a>
-                <a asp-action="Prescriptions" asp-route-id="@Model.Id" class="btn btn-warning">
-                    <i class="fas fa-prescription"></i> Reçeteler
-                </a>
-                <a asp-controller="Billing" asp-action="PatientInvoices" asp-route-id="@Model.Id" class="btn btn-secondary">
-                    <i class="fas fa-file-invoice-dollar"></i> Faturalar
-                </a>
-                <a asp-controller="Appointment" asp-action="Create" asp-route-patientId="@Model.Id" class="btn btn-dark">
-                    <i class="fas fa-calendar-plus"></i> Yeni Randevu
-                </a>
-            </div>
-            <a asp-action="Index" class="btn btn-outline-secondary mt-2">
-                <i class="fas fa-arrow-left"></i> Listeye Dön
-            </a>
-        </div>
+@model Patient
+@{ ViewData["Title"] = Tr.Name(Model); }
+<div class="head">
+    <div><h1>@Tr.Name(Model)</h1>@if (!Model.IsActive) { <span class="state bad">Pasif</span> }</div>
+    <div class="actions">
+        @if (User.IsInAny(AppRoles.FrontDesk) && Model.IsActive)
+        {
+            <a class="button" asp-controller="Appointment" asp-action="Create" asp-route-patientId="@Model.Id">Randevu ver</a>
+            <a class="button second" asp-action="Edit" asp-route-id="@Model.Id">Düzenle</a>
+        }
+        @if (User.IsInRole(AppRoles.Admin) && Model.IsActive)
+        {
+            <form asp-action="Deactivate" asp-route-id="@Model.Id" method="post" data-confirm="Hasta listelerden kaldırılsın mı? Geçmiş kayıtları silinmez."><button class="link bad">Pasife al</button></form>
+        }
     </div>
 </div>
+<div class="cols">
+    <section class="panel">
+        <h2>Bilgiler</h2>
+        <dl>
+            <dt>Kimlik no</dt><dd>@Model.IdentityNumber</dd>
+            <dt>Doğum tarihi</dt><dd>@Tr.Date(Model.DateOfBirth)</dd>
+            <dt>Cinsiyet</dt><dd>@Tr.Text(Model.Gender)</dd>
+            <dt>Kan grubu</dt><dd>@(Model.BloodType ?? "Bilinmiyor")</dd>
+            <dt>Telefon</dt><dd>@Model.PhoneNumber</dd>
+            <dt>E-posta</dt><dd>@Model.Email</dd>
+            <dt>Adres</dt><dd>@Model.Address @Model.City</dd>
+            <dt>Acil durumda</dt><dd>@Model.EmergencyContactName @Model.EmergencyContactPhone</dd>
+            <dt>Sigorta</dt><dd>@Model.InsuranceProvider @Model.InsuranceNumber</dd>
+        </dl>
+    </section>
+    <section class="panel">
+        <h2>Randevular</h2>
+        @if (Model.Appointments.Count == 0)
+        {
+            <p class="soft">Randevu yok.</p>
+        }
+        <table>
+            @foreach (var a in Model.Appointments.OrderByDescending(a => a.AppointmentDate).ThenByDescending(a => a.StartTime))
+            {
+                <tr><td><a asp-controller="Appointment" asp-action="Details" asp-route-id="@a.Id">@Tr.Date(a.AppointmentDate) @Tr.Time(a.StartTime)</a></td><td>@Tr.Name(a.Doctor)</td><td><partial name="_State" model="a.Status" /></td></tr>
+            }
+        </table>
+    </section>
+</div>
+@if (User.IsInAny(AppRoles.Medical))
+{
+    <section class="panel">
+        <h2>Muayene geçmişi</h2>
+        @if (Model.MedicalRecords.Count == 0)
+        {
+            <p class="soft">Muayene kaydı yok.</p>
+        }
+        <table>
+            @foreach (var r in Model.MedicalRecords.OrderByDescending(r => r.VisitDate))
+            {
+                <tr><td><a asp-controller="MedicalRecord" asp-action="Details" asp-route-id="@r.Id">@Tr.Date(r.VisitDate)</a></td><td>@Tr.Name(r.Doctor)</td><td>@r.Diagnosis</td></tr>
+            }
+        </table>
+    </section>
+}
+@if (User.IsInAny(AppRoles.Billing))
+{
+    <section class="panel">
+        <div class="head">
+            <h2>Faturalar</h2>
+            <form asp-controller="Billing" asp-action="Create" method="post"><input type="hidden" name="patientId" value="@Model.Id"><button class="second">Fatura aç</button></form>
+        </div>
+        @if (Model.Invoices.Count == 0)
+        {
+            <p class="soft">Fatura yok.</p>
+        }
+        <table>
+            @foreach (var i in Model.Invoices.OrderByDescending(i => i.InvoiceDate))
+            {
+                <tr><td><a asp-controller="Billing" asp-action="Details" asp-route-id="@i.Id">@i.InvoiceNumber</a></td><td>@Tr.Date(i.InvoiceDate)</td><td><partial name="_State" model="i.Status" /></td><td class="num">@Tr.Money(i.TotalAmount)</td></tr>
+            }
+        </table>
+    </section>
+}

@@ -1,0 +1,49 @@
+@model MedicationInput
+@{
+    var isNew = Model.Id == Guid.Empty;
+    ViewData["Title"] = isNew ? "Yeni ilaç" : "İlaç düzenle";
+}
+<div class="head"><h1>@ViewData["Title"]</h1></div>
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="" method="post" class="panel">
+    <div asp-validation-summary="ModelOnly"></div>
+    <input type="hidden" asp-for="Id">
+    <div class="fields">
+        <div>
+            <label asp-for="Name"></label>
+            <input asp-for="Name">
+            <span asp-validation-for="Name"></span>
+        </div>
+        <div>
+            <label asp-for="GenericName"></label>
+            <input asp-for="GenericName">
+            <span asp-validation-for="GenericName"></span>
+        </div>
+        <div>
+            <label asp-for="DosageForm"></label>
+            <input asp-for="DosageForm">
+            <span asp-validation-for="DosageForm"></span>
+        </div>
+        <div>
+            <label asp-for="Strength"></label>
+            <input asp-for="Strength">
+            <span asp-validation-for="Strength"></span>
+        </div>
+        <div>
+            <label asp-for="Manufacturer"></label>
+            <input asp-for="Manufacturer">
+            <span asp-validation-for="Manufacturer"></span>
+        </div>
+        <div>
+            <label asp-for="StockQuantity"></label>
+            <input asp-for="StockQuantity" type="number" min="0">
+            <span asp-validation-for="StockQuantity"></span>
+        </div>
+        <div>
+            <label asp-for="UnitPrice"></label>
+            <input asp-for="UnitPrice" type="number" step="0.01" min="0">
+            <span asp-validation-for="UnitPrice"></span>
+        </div>
+        <div><label class="check"><input asp-for="IsActive"> @Html.DisplayNameFor(m => m.IsActive)</label></div>
+    </div>
+    <button>Kaydet</button>
+</form>

@@ -1,235 +1,129 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using HospitalManagement.Business.Interfaces;
+using HospitalManagement.DataAccess.Interfaces;
 using HospitalManagement.Domain.Entities;
-using HospitalManagement.Web.ViewModels;
+using HospitalManagement.Web.Infrastructure;
+using HospitalManagement.Web.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace HospitalManagement.Web.Controllers
 {
-    public class AppointmentController : Controller
+    public class AppointmentController(IAppointmentService appointments, IDoctorService doctors, IPatientService patients) : AppController
     {
-        private readonly IAppointmentService _appointmentService;
-        private readonly IPatientService _patientService;
-        private readonly IDoctorService _doctorService;
+        private static readonly TimeSpan SlotLength = TimeSpan.FromMinutes(30);
 
-        public AppointmentController(
-            IAppointmentService appointmentService,
-            IPatientService patientService,
-            IDoctorService doctorService)
+        public async Task<IActionResult> Index(DateTime? date, Guid? doctorId)
         {
-            _appointmentService = appointmentService;
-            _patientService = patientService;
-            _doctorService = doctorService;
+            var day = (date ?? DateTime.Today).Date;
+            ViewBag.Date = day;
+            ViewBag.DoctorId = doctorId;
+            await FillListsAsync();
+            return View((await appointments.GetAppointmentsByDateAsync(day))
+                .Where(a => doctorId == null || a.DoctorId == doctorId)
+                .OrderBy(a => a.StartTime).ToList());
         }
 
-        // GET: Appointment
-        public async Task<IActionResult> Index()
-        {
-            var appointments = await _appointmentService.GetAllAppointmentsAsync();
-            return View(appointments);
-        }
-
-        // GET: Appointment/Details/5
         public async Task<IActionResult> Details(Guid id)
         {
-            var appointment = await _appointmentService.GetAppointmentByIdAsync(id);
-            if (appointment == null)
-            {
-                return NotFound();
-            }
-
-            return View(appointment);
+            var appointment = await appointments.GetAppointmentByIdAsync(id);
+            return appointment == null ? NotFound() : View(appointment);
         }
 
-        // GET: Appointment/Create
-        public IActionResult Create()
+        /// <summary>Free times of a doctor on a day; used by the form.</summary>
+        public async Task<IActionResult> Slots(Guid doctorId, DateTime date)
         {
-            return View();
+            var slots = date.Date < DateTime.Today ? Enumerable.Empty<TimeSpan>() : await appointments.GetAvailableTimeSlotsAsync(doctorId, date);
+            return Json(slots.Where(s => date.Date.Add(s) > DateTime.Now).Select(Tr.Time));
         }
 
-        // POST: Appointment/Create
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(AppointmentViewModel appointmentViewModel)
+        [Authorize(Roles = AppRoles.FrontDesk)]
+        public async Task<IActionResult> Create(Guid? patientId)
         {
-            if (ModelState.IsValid)
-            {
-                var appointment = new Appointment
-                {
-                    PatientId = appointmentViewModel.PatientId,
-                    DoctorId = appointmentViewModel.DoctorId,
-                    DepartmentId = appointmentViewModel.DepartmentId,
-                    AppointmentDate = appointmentViewModel.AppointmentDate,
-                    StartTime = appointmentViewModel.StartTime,
-                    EndTime = appointmentViewModel.EndTime,
-                    Type = appointmentViewModel.Type,
-                    Notes = appointmentViewModel.Notes,
-                    CreatedById = appointmentViewModel.CreatedById
-                };
-
-                var result = await _appointmentService.CreateAppointmentAsync(appointment);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Index));
-                }
-                
-                ModelState.AddModelError("", "Selected time slot is not available.");
-            }
-            
-            return View(appointmentViewModel);
+            await FillListsAsync();
+            return View("Form", new AppointmentInput { PatientId = patientId ?? Guid.Empty, AppointmentDate = DateTime.Today });
         }
 
-        // GET: Appointment/Edit/5
+        [HttpPost, Authorize(Roles = AppRoles.FrontDesk)]
+        public Task<IActionResult> Create(AppointmentInput input) => SaveAsync(input, null);
+
+        [Authorize(Roles = AppRoles.FrontDesk)]
         public async Task<IActionResult> Edit(Guid id)
         {
-            var appointment = await _appointmentService.GetAppointmentByIdAsync(id);
-            if (appointment == null)
-            {
+            var a = await appointments.GetAppointmentByIdAsync(id);
+            if (a is not { Status: "Scheduled" })
                 return NotFound();
-            }
 
-            var appointmentViewModel = new AppointmentViewModel
+            await FillListsAsync();
+            return View("Form", new AppointmentInput
             {
-                Id = appointment.Id,
-                PatientId = appointment.PatientId,
-                DoctorId = appointment.DoctorId,
-                DepartmentId = appointment.DepartmentId,
-                AppointmentDate = appointment.AppointmentDate,
-                StartTime = appointment.StartTime,
-                EndTime = appointment.EndTime,
-                Status = appointment.Status,
-                Type = appointment.Type,
-                Notes = appointment.Notes,
-                CreatedById = appointment.CreatedById
-            };
-
-            return View(appointmentViewModel);
+                Id = a.Id, PatientId = a.PatientId, DoctorId = a.DoctorId, AppointmentDate = a.AppointmentDate,
+                StartTime = a.StartTime, Type = a.Type, Notes = a.Notes
+            });
         }
 
-        // POST: Appointment/Edit/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(Guid id, AppointmentViewModel appointmentViewModel)
+        [HttpPost, Authorize(Roles = AppRoles.FrontDesk)]
+        public async Task<IActionResult> Edit(AppointmentInput input)
         {
-            if (id != appointmentViewModel.Id)
-            {
-                return NotFound();
-            }
+            var existing = await appointments.GetAppointmentByIdAsync(input.Id);
+            return existing is { Status: "Scheduled" } ? await SaveAsync(input, existing) : NotFound();
+        }
+
+        [HttpPost, Authorize(Roles = AppRoles.FrontDesk)]
+        public async Task<IActionResult> Cancel(Guid id)
+        {
+            Report(await appointments.CancelAppointmentAsync(id), "Randevu iptal edildi.", "Bu randevu iptal edilemez.");
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        [HttpPost, Authorize(Roles = AppRoles.FrontDesk)]
+        public async Task<IActionResult> NoShow(Guid id)
+        {
+            Report(await appointments.MarkNoShowAsync(id), "Hasta gelmedi olarak işaretlendi.", "Bu randevunun durumu değiştirilemez.");
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        private async Task<IActionResult> SaveAsync(AppointmentInput input, Appointment existing)
+        {
+            var doctor = await doctors.GetDoctorByIdAsync(input.DoctorId);
+            if (doctor == null)
+                ModelState.AddModelError(nameof(input.DoctorId), "Bir doktor seçin.");
+            if (await patients.GetPatientByIdAsync(input.PatientId) == null)
+                ModelState.AddModelError(nameof(input.PatientId), "Bir hasta seçin.");
+
+            var moved = existing == null || existing.AppointmentDate != input.AppointmentDate.Date || existing.StartTime != input.StartTime;
+            if (moved && input.AppointmentDate.Date.Add(input.StartTime) <= DateTime.Now)
+                ModelState.AddModelError(nameof(input.AppointmentDate), "Geçmiş bir zamana randevu verilemez.");
 
             if (ModelState.IsValid)
             {
                 var appointment = new Appointment
                 {
-                    Id = appointmentViewModel.Id,
-                    PatientId = appointmentViewModel.PatientId,
-                    DoctorId = appointmentViewModel.DoctorId,
-                    DepartmentId = appointmentViewModel.DepartmentId,
-                    AppointmentDate = appointmentViewModel.AppointmentDate,
-                    StartTime = appointmentViewModel.StartTime,
-                    EndTime = appointmentViewModel.EndTime,
-                    Status = appointmentViewModel.Status,
-                    Type = appointmentViewModel.Type,
-                    Notes = appointmentViewModel.Notes,
-                    CreatedById = appointmentViewModel.CreatedById
+                    PatientId = input.PatientId, DoctorId = doctor.Id, DepartmentId = doctor.DepartmentId,
+                    AppointmentDate = input.AppointmentDate.Date, StartTime = input.StartTime, EndTime = input.StartTime.Add(SlotLength),
+                    Status = "Scheduled", Type = input.Type, Notes = input.Notes, CreatedById = UserId
                 };
+                if (existing != null)
+                    appointment.Id = existing.Id;
 
-                var result = await _appointmentService.UpdateAppointmentAsync(appointment);
-                if (result)
+                if (existing == null ? await appointments.CreateAppointmentAsync(appointment) : await appointments.UpdateAppointmentAsync(appointment))
                 {
-                    return RedirectToAction(nameof(Index));
+                    Report(true, existing == null ? "Randevu oluşturuldu." : "Randevu güncellendi.", null);
+                    return RedirectToAction(nameof(Details), new { id = appointment.Id });
                 }
-                
-                ModelState.AddModelError("", "Selected time slot is not available.");
-            }
-            
-            return View(appointmentViewModel);
-        }
-
-        // GET: Appointment/Cancel/5
-        public async Task<IActionResult> Cancel(Guid id)
-        {
-            var appointment = await _appointmentService.GetAppointmentByIdAsync(id);
-            if (appointment == null)
-            {
-                return NotFound();
+                ModelState.AddModelError(nameof(input.StartTime), "Doktor bu saatte uygun değil. Başka bir saat seçin.");
             }
 
-            return View(appointment);
+            await FillListsAsync();
+            return View("Form", input);
         }
 
-        // POST: Appointment/Cancel/5
-        [HttpPost, ActionName("Cancel")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CancelConfirmed(Guid id)
+        private async Task FillListsAsync()
         {
-            await _appointmentService.CancelAppointmentAsync(id);
-            return RedirectToAction(nameof(Index));
-        }
-
-        // POST: Appointment/Complete/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Complete(Guid id)
-        {
-            await _appointmentService.CompleteAppointmentAsync(id);
-            return RedirectToAction(nameof(Index));
-        }
-
-        // GET: Appointment/ByDate
-        public async Task<IActionResult> ByDate(DateTime? date)
-        {
-            date = date ?? DateTime.Today;
-            var appointments = await _appointmentService.GetAppointmentsByDateAsync(date.Value);
-            ViewBag.Date = date.Value;
-            return View(appointments);
-        }
-
-        // GET: Appointment/ByDoctor/5
-        public async Task<IActionResult> ByDoctor(Guid id, DateTime? date)
-        {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            date = date ?? DateTime.Today;
-            var appointments = await _appointmentService.GetAppointmentsByDoctorAsync(id);
-            ViewBag.Doctor = doctor;
-            ViewBag.Date = date.Value;
-            return View(appointments);
-        }
-
-        // GET: Appointment/ByPatient/5
-        public async Task<IActionResult> ByPatient(Guid id)
-        {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
-            {
-                return NotFound();
-            }
-
-            var appointments = await _appointmentService.GetAppointmentsByPatientAsync(id);
-            ViewBag.Patient = patient;
-            return View(appointments);
-        }
-
-        // GET: Appointment/GetAvailableTimeSlots
-        [HttpGet]
-        public async Task<JsonResult> GetAvailableTimeSlots(Guid doctorId, DateTime date)
-        {
-            var timeSlots = await _appointmentService.GetAvailableTimeSlotsAsync(doctorId, date);
-            return Json(timeSlots);
-        }
-
-        // GET: Appointment/CheckAvailability
-        [HttpGet]
-        public async Task<JsonResult> CheckAvailability(Guid doctorId, DateTime date, TimeSpan startTime, TimeSpan endTime)
-        {
-            var isAvailable = await _appointmentService.IsTimeSlotAvailableAsync(doctorId, date, startTime, endTime);
-            return Json(new { isAvailable });
+            ViewBag.Doctors = (await doctors.GetAllDoctorsAsync()).Where(d => d.IsAvailableForAppointment)
+                .OrderBy(d => d.Department.Name).Select(d => new SelectListItem($"{Tr.Name(d)}, {d.Department.Name}", d.Id.ToString())).ToList();
+            ViewBag.Patients = (await patients.GetAllPatientsAsync()).Where(p => p.IsActive)
+                .OrderBy(p => p.FirstName).Select(p => new SelectListItem($"{Tr.Name(p)} ({p.IdentityNumber})", p.Id.ToString())).ToList();
         }
     }
 }

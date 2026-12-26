@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using HospitalManagement.Business.Interfaces;
 using HospitalManagement.DataAccess.Interfaces;
 using HospitalManagement.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace HospitalManagement.Business.Services
 {
@@ -99,8 +101,7 @@ namespace HospitalManagement.Business.Services
             appointment.CreatedAt = DateTime.UtcNow;
 
             await _appointmentRepository.AddAsync(appointment);
-            await _unitOfWork.SaveChangesAsync();
-            return true;
+            return await TrySaveAsync();
         }
 
         public async Task<bool> UpdateAppointmentAsync(Appointment appointment)
@@ -111,25 +112,14 @@ namespace HospitalManagement.Business.Services
                 return false;
             }
 
-            // If changing date/time, check availability
-            if (existingAppointment.AppointmentDate != appointment.AppointmentDate || 
-                existingAppointment.StartTime != appointment.StartTime || 
-                existingAppointment.EndTime != appointment.EndTime)
+            // If the doctor, date or time changes, check availability (excluding this appointment)
+            if ((existingAppointment.DoctorId != appointment.DoctorId ||
+                 existingAppointment.AppointmentDate != appointment.AppointmentDate ||
+                 existingAppointment.StartTime != appointment.StartTime ||
+                 existingAppointment.EndTime != appointment.EndTime) &&
+                !await IsTimeSlotAvailableAsync(appointment.DoctorId, appointment.AppointmentDate, appointment.StartTime, appointment.EndTime, appointment.Id))
             {
-                // Check if time slot is available (excluding this appointment)
-                var conflictingAppointments = await _appointmentRepository.FindAsync(a => 
-                    a.Id != appointment.Id &&
-                    a.DoctorId == appointment.DoctorId && 
-                    a.AppointmentDate.Date == appointment.AppointmentDate.Date &&
-                    a.Status != "Cancelled" &&
-                    ((a.StartTime <= appointment.StartTime && a.EndTime > appointment.StartTime) ||
-                     (a.StartTime < appointment.EndTime && a.EndTime >= appointment.EndTime) ||
-                     (a.StartTime >= appointment.StartTime && a.EndTime <= appointment.EndTime)));
-
-                if (conflictingAppointments.Any())
-                {
-                    return false;
-                }
+                return false;
             }
 
             existingAppointment.PatientId = appointment.PatientId;
@@ -144,6 +134,33 @@ namespace HospitalManagement.Business.Services
             existingAppointment.UpdatedAt = DateTime.UtcNow;
 
             _appointmentRepository.Update(existingAppointment);
+            return await TrySaveAsync();
+        }
+
+        // The unique index rejects a slot that someone else took after the availability check
+        private async Task<bool> TrySaveAsync()
+        {
+            try
+            {
+                await _unitOfWork.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                return false;
+            }
+        }
+
+        public async Task<bool> MarkNoShowAsync(Guid id)
+        {
+            var appointment = await _appointmentRepository.GetByIdAsync(id);
+            if (appointment == null || appointment.Status != "Scheduled")
+            {
+                return false;
+            }
+
+            appointment.Status = "No-Show";
+            appointment.UpdatedAt = DateTime.UtcNow;
             await _unitOfWork.SaveChangesAsync();
             return true;
         }
@@ -180,7 +197,7 @@ namespace HospitalManagement.Business.Services
             return true;
         }
 
-        public async Task<bool> IsTimeSlotAvailableAsync(Guid doctorId, DateTime date, TimeSpan startTime, TimeSpan endTime)
+        public async Task<bool> IsTimeSlotAvailableAsync(Guid doctorId, DateTime date, TimeSpan startTime, TimeSpan endTime, Guid? excludeAppointmentId = null)
         {
             // Check if doctor is available on this day of week
             var dayOfWeek = (int)date.DayOfWeek;
@@ -213,13 +230,12 @@ namespace HospitalManagement.Business.Services
             }
 
             // Check for conflicting appointments
-            var conflictingAppointments = await _appointmentRepository.FindAsync(a => 
-                a.DoctorId == doctorId && 
+            var conflictingAppointments = await _appointmentRepository.FindAsync(a =>
+                a.Id != excludeAppointmentId &&
+                a.DoctorId == doctorId &&
                 a.AppointmentDate.Date == date.Date &&
                 a.Status != "Cancelled" &&
-                ((a.StartTime <= startTime && a.EndTime > startTime) ||
-                 (a.StartTime < endTime && a.EndTime >= endTime) ||
-                 (a.StartTime >= startTime && a.EndTime <= endTime)));
+                a.StartTime < endTime && a.EndTime > startTime);
 
             if (conflictingAppointments.Any())
             {
@@ -228,7 +244,7 @@ namespace HospitalManagement.Business.Services
 
             // Check if maximum appointments for the day has been reached
             var appointmentsCount = await _appointmentRepository.CountAsync(a => 
-                a.DoctorId == doctorId && 
+                a.Id != excludeAppointmentId && a.DoctorId == doctorId && 
                 a.AppointmentDate.Date == date.Date && 
                 a.Status != "Cancelled");
 

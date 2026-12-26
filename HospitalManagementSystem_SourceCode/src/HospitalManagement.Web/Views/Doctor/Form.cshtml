@@ -1,0 +1,56 @@
+@model DoctorInput
+@{
+    var isNew = Model.Id == Guid.Empty;
+    ViewData["Title"] = isNew ? "Yeni doktor" : "Doktor düzenle";
+}
+<div class="head"><h1>@ViewData["Title"]</h1></div>
+@if (isNew && ((List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewBag.Users).Count == 0)
+{
+    <p class="notice error">Önce <a asp-controller="User" asp-action="Create">Doktor görevli bir kullanıcı</a> ekleyin.</p>
+}
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="" method="post" class="panel">
+    <div asp-validation-summary="ModelOnly"></div>
+    <input type="hidden" asp-for="Id">
+    <div class="fields">
+        @if (isNew)
+        {
+        <div>
+            <label asp-for="UserId"></label>
+            <select asp-for="UserId" asp-items="ViewBag.Users"></select>
+            <span asp-validation-for="UserId"></span>
+        </div>
+        }
+        <div>
+            <label asp-for="DepartmentId"></label>
+            <select asp-for="DepartmentId" asp-items="ViewBag.Departments"></select>
+            <span asp-validation-for="DepartmentId"></span>
+        </div>
+        <div>
+            <label asp-for="SpecialtyId"></label>
+            <select asp-for="SpecialtyId" asp-items="ViewBag.Specialties"></select>
+            <span asp-validation-for="SpecialtyId"></span>
+        </div>
+        <div>
+            <label asp-for="LicenseNumber"></label>
+            <input asp-for="LicenseNumber">
+            <span asp-validation-for="LicenseNumber"></span>
+        </div>
+        <div>
+            <label asp-for="ConsultationFee"></label>
+            <input asp-for="ConsultationFee" type="number" step="0.01" min="0">
+            <span asp-validation-for="ConsultationFee"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Education"></label>
+            <input asp-for="Education">
+            <span asp-validation-for="Education"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Biography"></label>
+            <textarea asp-for="Biography"></textarea>
+            <span asp-validation-for="Biography"></span>
+        </div>
+        <div><label class="check"><input asp-for="IsAvailableForAppointment"> @Html.DisplayNameFor(m => m.IsAvailableForAppointment)</label></div>
+    </div>
+    <button>Kaydet</button>
+</form>

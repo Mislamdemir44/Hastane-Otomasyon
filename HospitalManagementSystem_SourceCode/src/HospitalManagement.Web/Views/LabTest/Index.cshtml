@@ -1,0 +1,14 @@
+@model List<LabTest>
+@{ ViewData["Title"] = "Test listesi"; var isAdmin = User.IsInRole(AppRoles.Admin); }
+<div class="head"><h1>Test listesi</h1><div class="actions"><a asp-action="Requests">İstekler</a>@if (isAdmin) { <a class="button" asp-action="Create">Test ekle</a> }</div></div>
+<section class="panel">
+    <table>
+        <thead><tr><th>Test</th><th>Bölüm</th><th class="num">Ücret</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var t in Model)
+        {
+            <tr><td>@t.Name @if (!t.IsActive) { <span class="state bad">Kullanım dışı</span> }</td><td>@t.Department</td><td class="num">@Tr.Money(t.Price)</td><td>@if (isAdmin) { <a asp-action="Edit" asp-route-id="@t.Id">Düzenle</a> }</td></tr>
+        }
+        </tbody>
+    </table>
+</section>

@@ -1,381 +1,120 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using HospitalManagement.Business.Interfaces;
+using HospitalManagement.DataAccess.Interfaces;
 using HospitalManagement.Domain.Entities;
-using HospitalManagement.Web.ViewModels;
+using HospitalManagement.Web.Infrastructure;
+using HospitalManagement.Web.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace HospitalManagement.Web.Controllers
 {
-    public class LabTestController : Controller
+    [Authorize(Roles = AppRoles.Laboratory)]
+    public class LabTestController(ILabTestService lab, IMedicalRecordService records) : AppController
     {
-        private readonly ILabTestService _labTestService;
-        private readonly IPatientService _patientService;
-        private readonly IDoctorService _doctorService;
-        private readonly IMedicalRecordService _medicalRecordService;
+        public async Task<IActionResult> Index() => View((await lab.GetAllLabTestsAsync()).OrderBy(t => t.Name).ToList());
 
-        public LabTestController(
-            ILabTestService labTestService,
-            IPatientService patientService,
-            IDoctorService doctorService,
-            IMedicalRecordService medicalRecordService)
-        {
-            _labTestService = labTestService;
-            _patientService = patientService;
-            _doctorService = doctorService;
-            _medicalRecordService = medicalRecordService;
-        }
+        [Authorize(Roles = AppRoles.Admin)]
+        public IActionResult Create() => View("Form", new LabTestInput());
 
-        // GET: LabTest
-        public async Task<IActionResult> Index()
-        {
-            var labTests = await _labTestService.GetAllLabTestsAsync();
-            return View(labTests);
-        }
+        [HttpPost, Authorize(Roles = AppRoles.Admin)]
+        public Task<IActionResult> Create(LabTestInput input) => SaveAsync(input, lab.CreateLabTestAsync);
 
-        // GET: LabTest/Details/5
-        public async Task<IActionResult> Details(Guid id)
-        {
-            var labTest = await _labTestService.GetLabTestByIdAsync(id);
-            if (labTest == null)
-            {
-                return NotFound();
-            }
-
-            return View(labTest);
-        }
-
-        // GET: LabTest/Create
-        public IActionResult Create()
-        {
-            return View();
-        }
-
-        // POST: LabTest/Create
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(LabTestViewModel labTestViewModel)
-        {
-            if (ModelState.IsValid)
-            {
-                var labTest = new LabTest
-                {
-                    Name = labTestViewModel.Name,
-                    Description = labTestViewModel.Description,
-                    Department = labTestViewModel.Department,
-                    Price = labTestViewModel.Price,
-                    IsActive = true
-                };
-
-                var result = await _labTestService.CreateLabTestAsync(labTest);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Index));
-                }
-                
-                ModelState.AddModelError("", "Failed to create lab test.");
-            }
-            
-            return View(labTestViewModel);
-        }
-
-        // GET: LabTest/Edit/5
+        [Authorize(Roles = AppRoles.Admin)]
         public async Task<IActionResult> Edit(Guid id)
         {
-            var labTest = await _labTestService.GetLabTestByIdAsync(id);
-            if (labTest == null)
+            var t = await lab.GetLabTestByIdAsync(id);
+            return t == null ? NotFound() : View("Form", new LabTestInput
             {
-                return NotFound();
-            }
-
-            var labTestViewModel = new LabTestViewModel
-            {
-                Id = labTest.Id,
-                Name = labTest.Name,
-                Description = labTest.Description,
-                Department = labTest.Department,
-                Price = labTest.Price,
-                IsActive = labTest.IsActive
-            };
-
-            return View(labTestViewModel);
+                Id = t.Id, Name = t.Name, Department = t.Department, Description = t.Description, Price = t.Price, IsActive = t.IsActive
+            });
         }
 
-        // POST: LabTest/Edit/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(Guid id, LabTestViewModel labTestViewModel)
+        [HttpPost, Authorize(Roles = AppRoles.Admin)]
+        public Task<IActionResult> Edit(LabTestInput input) => SaveAsync(input, lab.UpdateLabTestAsync);
+
+        public async Task<IActionResult> Requests(string status)
         {
-            if (id != labTestViewModel.Id)
-            {
-                return NotFound();
-            }
-
-            if (ModelState.IsValid)
-            {
-                var labTest = new LabTest
-                {
-                    Id = labTestViewModel.Id,
-                    Name = labTestViewModel.Name,
-                    Description = labTestViewModel.Description,
-                    Department = labTestViewModel.Department,
-                    Price = labTestViewModel.Price,
-                    IsActive = labTestViewModel.IsActive
-                };
-
-                var result = await _labTestService.UpdateLabTestAsync(labTest);
-                if (result)
-                {
-                    return RedirectToAction(nameof(Index));
-                }
-                
-                ModelState.AddModelError("", "Failed to update lab test.");
-            }
-            
-            return View(labTestViewModel);
+            ViewBag.Status = status;
+            var list = string.IsNullOrEmpty(status) ? await lab.GetAllLabTestRequestsAsync() : await lab.GetLabTestRequestsByStatusAsync(status);
+            return View(list.OrderByDescending(r => r.RequestDate).ToList());
         }
 
-        // GET: LabTest/Delete/5
-        public async Task<IActionResult> Delete(Guid id)
-        {
-            var labTest = await _labTestService.GetLabTestByIdAsync(id);
-            if (labTest == null)
-            {
-                return NotFound();
-            }
-
-            return View(labTest);
-        }
-
-        // POST: LabTest/Delete/5
-        [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(Guid id)
-        {
-            await _labTestService.DeleteLabTestAsync(id);
-            return RedirectToAction(nameof(Index));
-        }
-
-        // GET: LabTest/Requests
-        public async Task<IActionResult> Requests()
-        {
-            var labTestRequests = await _labTestService.GetAllLabTestRequestsAsync();
-            return View(labTestRequests);
-        }
-
-        // GET: LabTest/RequestDetails/5
         public async Task<IActionResult> RequestDetails(Guid id)
         {
-            var labTestRequest = await _labTestService.GetLabTestRequestByIdAsync(id);
-            if (labTestRequest == null)
-            {
+            var request = await lab.GetLabTestRequestByIdAsync(id);
+            return request == null ? NotFound() : View(request);
+        }
+
+        [HttpPost, Authorize(Roles = AppRoles.Doctor)]
+        public async Task<IActionResult> CreateRequest(Guid medicalRecordId, List<Guid> testIds, string priority, string notes)
+        {
+            var record = await records.GetMedicalRecordByIdAsync(medicalRecordId);
+            if (record == null)
                 return NotFound();
-            }
+            if (record.Doctor.UserId != UserId)
+                return Forbid();
 
-            return View(labTestRequest);
+            var request = new LabTestRequest { MedicalRecordId = medicalRecordId, RequestDate = DateTime.Now, Priority = priority ?? "Routine", Notes = notes };
+            foreach (var testId in testIds.Distinct())
+                request.LabTestRequestItems.Add(new LabTestRequestItem { LabTestId = testId });
+
+            var created = await lab.CreateLabTestRequestAsync(request);
+            Report(created, "Test isteği laboratuvara gönderildi.", "En az bir test seçin.");
+            return created
+                ? RedirectToAction(nameof(RequestDetails), new { id = request.Id })
+                : RedirectToAction("Details", "MedicalRecord", new { id = medicalRecordId });
         }
 
-        // GET: LabTest/CreateRequest
-        public async Task<IActionResult> CreateRequest(Guid medicalRecordId)
+        [HttpPost, Authorize(Roles = AppRoles.LabTechnician)]
+        public async Task<IActionResult> EnterResult(Guid id, Guid requestId, string resultValue, string referenceRange, string remarks)
         {
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(medicalRecordId);
-            if (medicalRecord == null)
-            {
-                return NotFound();
-            }
-
-            var patient = await _patientService.GetPatientByIdAsync(medicalRecord.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(medicalRecord.DoctorId);
-
-            var requestViewModel = new LabTestRequestViewModel
-            {
-                PatientId = medicalRecord.PatientId,
-                DoctorId = medicalRecord.DoctorId,
-                MedicalRecordId = medicalRecordId,
-                RequestDate = DateTime.UtcNow,
-                Priority = "Routine"
-            };
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.MedicalRecord = medicalRecord;
-
-            return View(requestViewModel);
+            var saved = await lab.UpdateLabTestResultAsync(id, resultValue, remarks, UserId);
+            if (saved)
+                await lab.UpdateLabTestRequestItemAsync(new LabTestRequestItem { Id = id, ReferenceRange = referenceRange });
+            Report(saved, "Sonuç kaydedildi.", "Sonuç kaydedilemedi. Değer boş olamaz; onaylanmış sonuç değiştirilemez.");
+            return RedirectToAction(nameof(RequestDetails), new { id = requestId });
         }
 
-        // POST: LabTest/CreateRequest
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateRequest(LabTestRequestViewModel requestViewModel)
+        [HttpPost, Authorize(Roles = AppRoles.Doctor)]
+        public async Task<IActionResult> Verify(Guid id, Guid requestId)
         {
-            if (ModelState.IsValid)
-            {
-                var request = new LabTestRequest
-                {
-                    PatientId = requestViewModel.PatientId,
-                    DoctorId = requestViewModel.DoctorId,
-                    MedicalRecordId = requestViewModel.MedicalRecordId,
-                    RequestDate = requestViewModel.RequestDate,
-                    Status = "Requested",
-                    Priority = requestViewModel.Priority,
-                    Notes = requestViewModel.Notes
-                };
-
-                var result = await _labTestService.CreateLabTestRequestAsync(request);
-                if (result)
-                {
-                    return RedirectToAction(nameof(AddRequestItems), new { id = request.Id });
-                }
-                
-                ModelState.AddModelError("", "Failed to create lab test request.");
-            }
-            
-            var patient = await _patientService.GetPatientByIdAsync(requestViewModel.PatientId);
-            var doctor = await _doctorService.GetDoctorByIdAsync(requestViewModel.DoctorId);
-            var medicalRecord = await _medicalRecordService.GetMedicalRecordByIdAsync(requestViewModel.MedicalRecordId);
-
-            ViewBag.Patient = patient;
-            ViewBag.Doctor = doctor;
-            ViewBag.MedicalRecord = medicalRecord;
-            
-            return View(requestViewModel);
+            Report(await lab.VerifyLabTestResultAsync(id, UserId), "Sonuç onaylandı.", "Bu sonuç onaylanamaz.");
+            return RedirectToAction(nameof(RequestDetails), new { id = requestId });
         }
 
-        // GET: LabTest/AddRequestItems/5
-        public async Task<IActionResult> AddRequestItems(Guid id)
+        [HttpPost, Authorize(Roles = AppRoles.Doctor)]
+        public async Task<IActionResult> CancelRequest(Guid id)
         {
-            var request = await _labTestService.GetLabTestRequestByIdAsync(id);
+            var request = await lab.GetLabTestRequestByIdAsync(id);
             if (request == null)
-            {
                 return NotFound();
-            }
+            if (request.Doctor.UserId != UserId)
+                return Forbid();
 
-            var labTests = await _labTestService.GetAllLabTestsAsync();
-            ViewBag.Request = request;
-            ViewBag.LabTests = labTests;
-            
-            return View();
-        }
-
-        // POST: LabTest/AddRequestItem
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AddRequestItem(LabTestRequestItemViewModel itemViewModel)
-        {
-            if (ModelState.IsValid)
-            {
-                var item = new LabTestRequestItem
-                {
-                    LabTestRequestId = itemViewModel.LabTestRequestId,
-                    LabTestId = itemViewModel.LabTestId,
-                    Status = "Pending"
-                };
-
-                var result = await _labTestService.AddLabTestRequestItemAsync(item);
-                if (result)
-                {
-                    return RedirectToAction(nameof(RequestDetails), new { id = itemViewModel.LabTestRequestId });
-                }
-                
-                ModelState.AddModelError("", "Failed to add lab test request item.");
-            }
-            
-            var request = await _labTestService.GetLabTestRequestByIdAsync(itemViewModel.LabTestRequestId);
-            var labTests = await _labTestService.GetAllLabTestsAsync();
-            ViewBag.Request = request;
-            ViewBag.LabTests = labTests;
-            
-            return View("AddRequestItems", itemViewModel);
-        }
-
-        // GET: LabTest/EnterResults/5
-        public async Task<IActionResult> EnterResults(Guid id)
-        {
-            var item = await _labTestService.GetLabTestRequestItemByIdAsync(id);
-            if (item == null)
-            {
-                return NotFound();
-            }
-
-            var resultViewModel = new LabTestResultViewModel
-            {
-                ItemId = id,
-                ResultValue = item.ResultValue,
-                ReferenceRange = item.ReferenceRange,
-                Remarks = item.Remarks
-            };
-
-            return View(resultViewModel);
-        }
-
-        // POST: LabTest/EnterResults
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EnterResults(LabTestResultViewModel resultViewModel)
-        {
-            if (ModelState.IsValid)
-            {
-                var result = await _labTestService.UpdateLabTestResultAsync(
-                    resultViewModel.ItemId,
-                    resultViewModel.ResultValue,
-                    resultViewModel.Remarks,
-                    resultViewModel.TechnicianId);
-                
-                if (result)
-                {
-                    return RedirectToAction(nameof(RequestDetails), new { id = resultViewModel.RequestId });
-                }
-                
-                ModelState.AddModelError("", "Failed to update lab test result.");
-            }
-            
-            return View(resultViewModel);
-        }
-
-        // POST: LabTest/VerifyResult/5
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> VerifyResult(Guid id, Guid verifiedById)
-        {
-            await _labTestService.VerifyLabTestResultAsync(id, verifiedById);
+            Report(await lab.CancelLabTestRequestAsync(id), "Test isteği iptal edildi.", "İşleme alınmış istek iptal edilemez.");
             return RedirectToAction(nameof(RequestDetails), new { id });
         }
 
-        // GET: LabTest/RequestsByPatient/5
-        public async Task<IActionResult> RequestsByPatient(Guid id)
+        private async Task<IActionResult> SaveAsync(LabTestInput input, Func<LabTest, Task<bool>> save)
         {
-            var patient = await _patientService.GetPatientByIdAsync(id);
-            if (patient == null)
+            if (!ModelState.IsValid)
+                return View("Form", input);
+
+            var test = new LabTest
             {
-                return NotFound();
+                Name = input.Name.Trim(), Department = input.Department, Description = input.Description, Price = input.Price, IsActive = input.IsActive
+            };
+            if (input.Id != Guid.Empty)
+                test.Id = input.Id;
+            if (!await save(test))
+            {
+                ModelState.AddModelError(nameof(input.Name), "Bu adla kayıtlı bir test var.");
+                return View("Form", input);
             }
 
-            var requests = await _labTestService.GetLabTestRequestsByPatientAsync(id);
-            ViewBag.Patient = patient;
-            return View(requests);
-        }
-
-        // GET: LabTest/RequestsByDoctor/5
-        public async Task<IActionResult> RequestsByDoctor(Guid id)
-        {
-            var doctor = await _doctorService.GetDoctorByIdAsync(id);
-            if (doctor == null)
-            {
-                return NotFound();
-            }
-
-            var requests = await _labTestService.GetLabTestRequestsByDoctorAsync(id);
-            ViewBag.Doctor = doctor;
-            return View(requests);
-        }
-
-        // GET: LabTest/RequestsByStatus
-        public async Task<IActionResult> RequestsByStatus(string status)
-        {
-            var requests = await _labTestService.GetLabTestRequestsByStatusAsync(status);
-            ViewBag.Status = status;
-            return View(requests);
+            Report(true, "Test kaydedildi.", null);
+            return RedirectToAction(nameof(Index));
         }
     }
 }

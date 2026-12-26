@@ -1,0 +1,11 @@
+@model string
+@{
+    var kind = Model switch
+    {
+        "Completed" or "Filled" or "Paid" or "Approved" => "good",
+        "Cancelled" or "No-Show" or "Expired" or "Rejected" => "bad",
+        "Pending" or "Requested" or "Partially Paid" or "In Progress" or "Active" => "wait",
+        _ => ""
+    };
+}
+<span class="state @kind">@Tr.Text(Model)</span>
